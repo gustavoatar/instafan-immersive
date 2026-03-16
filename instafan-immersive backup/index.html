@@ -1,0 +1,2013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Instafan – Concept 6 (3-Stage UX)</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  <!-- API origins (faster first request after search) -->
+  <link rel="preconnect" href="https://places.googleapis.com" />
+  <link rel="preconnect" href="https://weather.googleapis.com" />
+  <link rel="preconnect" href="https://api.pexels.com" crossorigin />
+  
+  <!-- Vue 3 -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  
+  <!-- Cesium -->
+  <script>window.CESIUM_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/';</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Cesium.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Widgets/widgets.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <div id="cesiumContainer" class="cs-hidden"></div>
+  
+  <div id="app">
+     <!-- POI Details full-screen modal -->
+     <div v-if="poiModalPlace" class="poi-modal-overlay" @click.self="closePoiModal">
+      <div class="poi-modal-header">
+        <h2 class="poi-modal-title">{{ poiModalPlace.name }}</h2>
+        <button type="button" class="poi-modal-close" @click="closePoiModal" aria-label="Close">×</button>
+      </div>
+      <div class="poi-modal-gallery-wrap">
+        <button
+          v-if="getPoiModalMedia(poiModalPlace).length > 1"
+          type="button"
+          class="poi-modal-gallery-btn prev"
+          aria-label="Previous"
+          :disabled="poiModalGalleryIndex <= 0"
+          @click="poiModalGalleryPrev"
+        >‹</button>
+        <div class="poi-modal-story" ref="poiModalStoryRef" @scroll="onPoiModalStoryScroll">
+          <div
+            v-for="(item, idx) in getPoiModalMedia(poiModalPlace)"
+            :key="idx"
+            class="poi-modal-story-slide"
+          >
+            <video v-if="item.type === 'video'" :src="item.url" autoplay muted loop playsinline controls></video>
+            <img v-else :src="item.url" :alt="'Photo ' + (idx + 1)" loading="lazy" />
+          </div>
+          <div v-if="getPoiModalMedia(poiModalPlace).length === 0" class="poi-modal-story-slide" style="display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
+            No photos or videos
+          </div>
+        </div>
+        <button
+          v-if="getPoiModalMedia(poiModalPlace).length > 1"
+          type="button"
+          class="poi-modal-gallery-btn next"
+          aria-label="Next"
+          :disabled="poiModalGalleryIndex >= getPoiModalMedia(poiModalPlace).length - 1"
+          @click="poiModalGalleryNext"
+        >›</button>
+      </div>
+    </div>
+    <header class="top-nav">
+      <div class="brand" @click="resetToSearch">
+        <img src="insta-fan-logo-white.svg" alt="" class="brand-logo" />
+        <span class="brand-name">Instafan</span>
+      </div>
+      <div class="stage-indicator">
+        <span class="stage-dot" :class="{ active: currentStage === 'search' }" @click="jumpToStage('search')">1. Search</span>
+        <span class="stage-dot" :class="{ active: currentStage === 'immerse' }" @click="jumpToStage('immerse')">2. Immerse</span>
+        <span class="stage-dot" :class="{ active: currentStage === 'plan' }" @click="jumpToStage('plan')">3. Plan</span>
+      </div>
+    </header>
+
+    <!-- STAGE 1: SEARCH -->
+    <div class="stage-layer" :class="{ active: currentStage === 'search' }">
+      <video
+        class="search-bg"
+        src="11892851-hd_1280_720_24fps.mp4"
+        autoplay
+        loop
+        muted
+        playsinline
+      ></video>
+      <div class="search-content">
+        <h1 class="search-title">Where to next?</h1>
+        <div class="search-box">
+          <input 
+            type="text" 
+            class="search-input" 
+            v-model="searchQuery"
+            placeholder="e.g. Grand Canyon"
+            @keyup.enter="startDiscovery"
+            :disabled="isFetching"
+          />
+        </div>
+        <div v-if="!isFetching" class="search-suggestions">
+          <button
+            v-for="suggestion in popularSearches"
+            :key="suggestion"
+            type="button"
+            class="search-suggestion-chip"
+            @click="searchFromSuggestion(suggestion)"
+          >
+            {{ suggestion }}
+          </button>
+        </div>
+        <div v-else class="loading-spinner">Generating spatial and cultural assets...</div>
+      </div>
+    </div>
+
+    <!-- STAGE 2: IMMERSE -->
+    <div class="stage-layer" :class="{ active: currentStage === 'immerse' }">
+      <div class="gallery-viewport" :style="{ transform: 'translateX(-' + (currentSlide * 100) + 'vw)' }">
+        
+        <div v-for="(slide, idx) in slides" :key="idx" class="gallery-slide">
+          
+          <video 
+            v-if="slide.videoUrl"
+            class="slide-video"
+            autoplay muted loop playsinline
+            :src="slide.videoUrl"
+          ></video>
+
+          <div class="slide-vignette"></div>
+          
+          <div class="slide-content">
+            <div v-if="idx === 0" class="overview-slide-inner">
+              <div class="overview-slide-row">
+                <div class="overview-header-content">
+                  <h1 style="font-family:'Playfair Display', serif; font-size:7rem; line-height: 0.9; margin-bottom:24px; text-shadow:0 4px 32px rgba(0,0,0,0.8);">{{ slide.title }}</h1>
+                  <p class="slide-desc">
+                    {{ slide.desc }}
+                  </p>
+                  <div class="overview-header-actions">
+                    <div class="overview-header-buttons">
+                      <button
+                        class="action-btn"
+                        style="font-size: 1.2rem; padding: 18px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"
+                        @click="nextSlide"
+                      >
+                        Begin Journey →
+                      </button>
+                      <button
+                        class="action-btn"
+                        style="font-size: 1rem; padding: 18px 24px; background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px); width: 170px;"
+                        @click="toggleFlight"
+                      >
+                        {{ isFlying ? 'Stop Flight ⏹' : (hasFlown ? 'Replay ↺' : 'Play Flight ▶') }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="destination-profile-wrap">
+                  <div class="destination-profile-card">
+                    <h3 class="destination-profile-title">Destination Profile</h3>
+                    <div class="destination-profile-section">
+                      <div class="destination-profile-label">Location</div>
+                      <div class="destination-profile-value">{{ slide.meta?.address || 'Global Destination' }}</div>
+                    </div>
+                    <div class="destination-profile-section weather-block">
+                      <div class="destination-profile-label">Weather</div>
+                      <template v-if="immerseWeather">
+                        <div class="destination-profile-weather-row">
+                          <img v-if="immerseWeather.iconUri" :src="immerseWeather.iconUri + '.png'" alt="" class="weather-icon" />
+                          <span class="destination-profile-value">{{ immerseWeather.temp != null ? Math.round(immerseWeather.temp) : '' }}{{ immerseWeather.unit || '' }}</span>
+                          <span v-if="immerseWeather.condition" class="destination-profile-weather-condition">{{ immerseWeather.condition }}</span>
+                        </div>
+                        <template v-if="immersePracticals.bestTime">
+                          <div class="destination-profile-tidbit">
+                            <div class="destination-profile-tidbit-label">When to Visit</div>
+                            <div class="destination-profile-tidbit-value">{{ immersePracticals.bestTime }}</div>
+                          </div>
+                        </template>
+                        <template v-if="immersePracticals.wear">
+                          <div class="destination-profile-tidbit">
+                            <div class="destination-profile-tidbit-label">What to Wear</div>
+                            <div class="destination-profile-tidbit-value">{{ (immersePracticals.wear || '').charAt(0).toUpperCase() + (immersePracticals.wear || '').slice(1) }}</div>
+                          </div>
+                        </template>
+                        <template v-if="immersePracticals.bring">
+                          <div class="destination-profile-tidbit">
+                            <div class="destination-profile-tidbit-label">What to Bring</div>
+                            <div class="destination-profile-tidbit-value">{{ (immersePracticals.bring || '').charAt(0).toUpperCase() + (immersePracticals.bring || '').slice(1) }}</div>
+                          </div>
+                        </template>
+                        <button
+                          type="button"
+                          class="destination-profile-more-btn"
+                          @click="weatherModalOpen = true"
+                        >
+                          More
+                        </button>
+                      </template>
+                      <template v-else>
+                        <p class="destination-profile-weather-unavailable">Weather couldn’t be loaded for this location.</p>
+                        <button
+                          type="button"
+                          class="destination-profile-more-btn destination-profile-retry-btn"
+                          :disabled="weatherRetrying"
+                          @click="retryWeatherFetch"
+                        >
+                          {{ weatherRetrying ? 'Fetching…' : 'Retry Weather Fetch ↻' }}
+                        </button>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-else style="padding-bottom: 20px;">
+              <div class="slide-category">{{ slide.category }}</div>
+              <h1 class="slide-title">{{ slide.title }}</h1>
+              <p class="slide-desc">{{ slide.desc }}</p>
+              <div style="display: flex; gap: 16px;">
+                <button 
+                  v-if="idx === slides.length - 1" 
+                  class="action-btn"
+                  style="font-size: 1.2rem; padding: 18px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"
+                  @click="enterPlannerMode"
+                >
+                  Start Planning →
+                </button>
+                <button 
+                  v-else
+                  class="action-btn"
+                  style="font-size: 1.2rem; padding: 18px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"
+                  @click="nextSlide"
+                >
+                  Continue →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="progress-track" v-if="slides.length > 0">
+        <div 
+          v-for="(slide, idx) in slides" 
+          :key="'prog-'+idx"
+          class="progress-segment"
+          @click="currentSlide = idx"
+        >
+          <div class="progress-fill" :class="{ active: idx <= currentSlide }"></div>
+        </div>
+      </div>
+
+      <div class="gallery-controls" v-if="slides.length > 0">
+        <button class="control-btn" @click="prevSlide" :disabled="currentSlide === 0">←</button>
+        <button class="control-btn" @click="nextSlide" :disabled="currentSlide === slides.length - 1">→</button>
+      </div>
+    </div>
+
+    <!-- STAGE 3: PLAN -->
+    <div class="stage-layer" :class="{ active: currentStage === 'plan' }">
+      <div class="planner-layout">
+        <div class="planner-left">
+          <div class="poi-layer">
+            <button 
+              v-if="activePlaceId"
+              class="action-btn birds-eye-btn"
+              @click="resetPlanView"
+            >
+               ← Back to Bird's Eye
+            </button>
+
+            <div class="map-zoom-controls" v-if="currentStage === 'plan'">
+              <button type="button" @click="mapZoomIn" aria-label="Zoom in">+</button>
+              <button type="button" @click="mapZoomOut" aria-label="Zoom out">−</button>
+            </div>
+            <div class="map-zoom-hint" v-if="currentStage === 'plan'">Click and drag to pan · Scroll or use ± to zoom</div>
+
+            <div 
+              v-for="p in displayedPlaces" 
+              :key="p.id"
+              class="poi-marker"
+              :class="{ active: activePlaceId === p.id }"
+              :style="{ left: p.screenX + 'px', top: p.screenY + 'px', display: p.visible ? 'block' : 'none' }"
+              @click.stop="focusPlace(p)"
+            >
+              <div class="poi-card" @click.stop>
+                <div class="poi-title">{{ p.name }}</div>
+
+                <!-- Loading state when details not yet fetched -->
+                <div v-if="activePlaceId === p.id && !getPoiDetails(p)" class="poi-tooltip-loading">
+                  Loading details…
+                </div>
+
+                <!-- Star Rating & Count (rating, userRatingCount) -->
+                <div v-if="getPoiDetails(p)" class="poi-rating-block">
+                  <div v-if="getPoiDetails(p).rating != null" class="poi-rating-row">
+                    <span class="poi-rating-badge">
+                      {{ getPoiDetails(p).rating.toFixed(1) }} ★
+                    </span>
+                    <span>
+                      {{ getPoiDetails(p).userRatingCount }} reviews
+                    </span>
+                  </div>
+                  <div v-if="getPoiSummaryShort(p)" class="poi-review-snippet">
+                    “{{ getPoiSummaryShort(p) }}”
+                  </div>
+                  <div v-else class="poi-review-snippet poi-review-snippet--muted">No summary for this place.</div>
+                  <div v-if="getPoiDetails(p).generativeSummaryDisclosure" class="poi-review-disclosure">
+                    {{ getPoiDetails(p).generativeSummaryDisclosure }}
+                  </div>
+                </div>
+
+                <div class="poi-gallery">
+                  <div
+                    v-for="(media, idx) in getPoiMediaSlice(p)"
+                    :key="idx"
+                    class="poi-gallery-item"
+                    @click.stop="openPoiModal(p, idx)"
+                  >
+                    <video
+                      v-if="media.type === 'video'"
+                      autoplay
+                      muted
+                      loop
+                      playsinline
+                      :src="media.url"
+                    ></video>
+                    <img
+                      v-else-if="media.type === 'photo'"
+                      :src="media.url"
+                      alt=""
+                      loading="lazy"
+                    />
+                    <span v-else>{{ media.label }}</span>
+                  </div>
+                </div>
+
+                <div
+                  v-if="p.name && p.name.toLowerCase().includes('cottonwood spring')"
+                  class="poi-extra-desc"
+                >
+                  Getting down to the oasis requires a challenging off‑route scramble. It is not
+                  recommended to hike this trail between May and October due to the extreme heat.
+                </div>
+
+                <div style="display: flex; gap: 8px; margin-top: 10px;">
+                  <button class="poi-btn-add" style="flex: 1;" @click.stop="addItinerary(p)">Add to Itinerary</button>
+                  <button class="poi-btn-more" @click.stop="openPoiModal(p)">More</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="planner-right">
+          <div class="planner-columns">
+            <div class="col-places">
+              <h2 class="col-header" style="margin-bottom: 8px;">Nearby Fan Favorites</h2>
+              <div class="scroll-list">
+                <div v-if="placesLoading" class="empty-state">Loading spots...</div>
+                <div v-else-if="placesError" class="empty-state">{{ placesError }}</div>
+                <div v-else-if="!places.length" class="empty-state">No spots found near this destination yet.</div>
+                <div 
+                  v-for="place in displayedPlaces" 
+                  :key="place.id" 
+                  class="place-card" 
+                  :class="{ active: activePlaceId === place.id }"
+                  style="cursor: pointer;"
+                  @click="focusPlace(place)"
+                >
+                  <div>
+                    <div class="place-name">{{ place.name }}</div>
+                    <div class="place-addr">{{ place.address }}</div>
+                  </div>
+                  <button class="add-btn" @click.stop="addItinerary(place)">Add</button>
+                </div>
+                
+                <button 
+                  v-if="places.length > visibleCount && visibleCount < 16"
+                  class="action-btn"
+                  style="width: 100%; padding: 12px; margin-top: 8px; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); color: var(--text-muted);"
+                  @click="loadMore"
+                >Load More Spots ↓</button>
+              </div>
+            </div>
+
+            <div class="col-itinerary">
+              <h2 class="col-header">Your Route</h2>
+              <div class="scroll-list">
+                <div v-if="itinerary.length === 0" class="empty-state">
+                  Click 'Add' on places to build your journey.
+                </div>
+                <div v-for="(item, idx) in itinerary" :key="'it-'+idx" class="itinerary-card">
+                  <span style="color:var(--accent); font-weight:bold; margin-right:8px;">{{ idx + 1 }}</span>
+                  <span style="font-weight:600; font-size:1.1rem;">{{ item.name }}</span>
+                  <div style="font-size:0.85rem; margin-top:4px; opacity:0.8;">{{ item.address }}</div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Weather dashboard modal (full-screen, opened by "More" on Destination Profile) -->
+    <div v-if="weatherModalOpen" class="weather-modal-overlay" role="dialog" aria-label="Weather dashboard">
+      <div class="weather-modal-header">
+        <h2 class="poi-modal-title">Weather &amp; conditions</h2>
+        <button type="button" class="weather-modal-close" @click="weatherModalOpen = false" aria-label="Close">×</button>
+      </div>
+      <div class="weather-modal-body">
+        <section class="weather-modal-section" v-if="immerseWeather">
+          <h3 class="weather-modal-section-title">Current conditions</h3>
+          <div class="weather-modal-current">
+            <img v-if="immerseWeather.iconUri" :src="immerseWeather.iconUri + '.png'" alt="" class="weather-modal-icon" />
+            <div>
+              <span class="weather-modal-temp">{{ immerseWeather.temp != null ? Math.round(immerseWeather.temp) : '—' }}{{ immerseWeather.unit || '' }}</span>
+              <span v-if="immerseWeather.condition" class="weather-modal-condition">{{ immerseWeather.condition }}</span>
+            </div>
+          </div>
+        </section>
+        <section class="weather-modal-section" v-if="weatherForecastDays.length">
+          <h3 class="weather-modal-section-title">10-day forecast</h3>
+          <ul class="weather-modal-forecast-list">
+            <li v-for="(day, i) in weatherForecastDays" :key="i" class="weather-modal-forecast-row">
+              <span class="weather-modal-forecast-label">{{ day.label }}</span>
+              <span v-if="day.dateStr" class="weather-modal-forecast-date">{{ day.dateStr }}</span>
+              <span class="weather-modal-forecast-icon-wrap">
+                <img v-if="day.iconUri" :src="day.iconUri + '_dark.png'" alt="" class="weather-modal-forecast-icon" />
+                <span v-else class="weather-modal-forecast-icon-placeholder">○</span>
+              </span>
+              <span v-if="day.condition" class="weather-modal-forecast-cond">{{ day.condition }}</span>
+              <span class="weather-modal-forecast-temps">
+                <template v-if="day.max != null || day.min != null">
+                  <span v-if="day.max != null">{{ day.max }}°</span><span v-if="day.max != null && day.min != null"> / </span><span v-if="day.min != null">{{ day.min }}°</span>
+                </template>
+                <span v-else>—</span>
+              </span>
+            </li>
+          </ul>
+        </section>
+        <section class="weather-modal-section">
+          <h3 class="weather-modal-section-title">Alerts <span class="weather-modal-section-note">(within ~100 mi)</span></h3>
+          <ul v-if="weatherAlerts.length" class="weather-modal-alerts-list">
+            <li v-for="(a, i) in weatherAlerts" :key="i" class="weather-modal-alert-item">
+              <strong>{{ a.headline }}</strong>
+              <span v-if="a.severity" class="weather-modal-alert-severity">{{ a.severity }}</span>
+            </li>
+          </ul>
+          <p v-else class="weather-modal-muted">No active weather alerts for this area.</p>
+        </section>
+        <section class="weather-modal-section">
+          <h3 class="weather-modal-section-title">Air quality <span class="weather-modal-section-note">(at this location)</span></h3>
+          <div v-if="weatherAirQuality && (weatherAirQuality.aqi != null || weatherAirQuality.label)" class="weather-modal-aq">
+            <span v-if="weatherAirQuality.aqi != null" class="weather-modal-aq-value">AQI {{ weatherAirQuality.aqi }}</span>
+            <span v-if="weatherAirQuality.label" class="weather-modal-aq-label">{{ weatherAirQuality.label }}</span>
+          </div>
+          <p v-else class="weather-modal-muted">Air quality data not available for this location.</p>
+        </section>
+      </div>
+    </div>
+
+    <!-- Media Credits footer: fixed bottom center on every section -->
+    <div class="media-credits-footer">
+      <a @click="mediaCreditsModalOpen = true" role="button">Media Credits</a>
+    </div>
+
+    <!-- Media Credits full-screen modal -->
+    <div v-if="mediaCreditsModalOpen" class="media-credits-modal-overlay" role="dialog" aria-label="Media credits">
+      <div class="media-credits-modal-header">
+        <h2 class="poi-modal-title">Media on this Page</h2>
+        <button type="button" class="media-credits-modal-close" @click="mediaCreditsModalOpen = false" aria-label="Close">×</button>
+      </div>
+      <div class="media-credits-modal-body">
+        <h3>Images and videos used on this page, with links to the original work.</h3>
+        <ul class="media-credits-list" v-if="mediaCredits.length">
+          <li v-for="(c, i) in mediaCredits" :key="i">
+            {{ c.type === 'video' ? 'Video' : 'Image' }}: {{ c.name }} by {{ c.photographer }}, <a :href="c.sourceUrl" target="_blank" rel="noopener noreferrer">{{ c.sourceUrl }}</a>
+          </li>
+        </ul>
+        <p v-else class="weather-modal-muted">No media credits for this page yet.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const { createApp, ref, reactive, watch, onMounted, onUnmounted, nextTick } = Vue;
+
+    const GOOGLE_API_KEY = 'AIzaSyDsD3bE8J_enmv1EIaAgbntVuFgYlXt4yg';
+    const PEXELS_API_KEY = 'yKaJ2w9sAkp4A1NMD4psdjplOguBHq0PwivqOavQQvY1yce5Sf5dU987';
+
+    // #region agent log
+    const _debugLog = (location, message, data, hypothesisId) => { if (window.INSTAFAN_DEBUG_INGEST) { fetch('http://127.0.0.1:7485/ingest/c114811e-eae3-4411-acf3-ea2f0212fe67',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'599839'},body:JSON.stringify({sessionId:'599839',location,message,data:data||{},hypothesisId,timestamp:Date.now()})}).catch(()=>{}); } };
+    // #endregion
+
+    let cesiumViewer = null;
+        let poiPointsCollection = null;
+        let poiPointsRef = [];
+
+    createApp({
+      setup() {
+        const currentStage = ref('search');
+        const searchQuery = ref('');
+        const isFetching = ref(false);
+
+        const mapTarget = reactive({ lat: 0, lng: 0 });
+
+        const slides = ref([]);
+        const currentSlide = ref(0);
+        const places = ref([]);
+        const itinerary = ref([]);
+        const activePlaceId = ref(null);
+
+        const visibleCount = ref(8);
+
+        const placesLoading = ref(false);
+        const placesError = ref(null);
+
+        const displayedPlaces = Vue.computed(() => places.value.slice(0, visibleCount.value));
+
+        const flyThroughCenter = Vue.computed(() => {
+          if (places.value.length > 0) {
+            const first = places.value[0];
+            const lat = typeof first.lat === 'number' ? first.lat : mapTarget.lat;
+            const lng = typeof first.lng === 'number' ? first.lng : mapTarget.lng;
+            return { lat, lng };
+          }
+          return { lat: mapTarget.lat, lng: mapTarget.lng };
+        });
+
+        const poiMedia = ref({});
+        const poiDetails = ref({});
+        const poiNuggets = ref({});
+        const poiModalPlace = ref(null);
+        const poiModalGalleryIndex = ref(0);
+        const poiModalPhotoUrls = ref({});
+        const poiModalStoryRef = ref(null);
+
+        const hasEnteredImmerseForSearch = ref(false);
+        const hasEnteredPlanForSearch = ref(false);
+
+        const wikiExtractRef = ref('A fascinating global destination.');
+        const destEditorial = ref('');
+        const immerseWeather = ref(null);
+        const weatherForecastDays = ref([]);
+        const weatherAlerts = ref([]);
+        const weatherAirQuality = ref(null);
+        const immersePracticals = ref({ bestTime: '', wear: '', bring: '' });
+        const weatherModalOpen = ref(false);
+        const weatherRetrying = ref(false);
+        const mediaCredits = ref([]);
+        const mediaCreditsModalOpen = ref(false);
+
+        watch(currentStage, (stage) => {
+          const cc = document.getElementById('cesiumContainer');
+          if (!cc) return;
+          if (stage === 'search') {
+            cc.className = 'cs-hidden';
+            isPlannerActive.value = false;
+            Vue.nextTick(updatePoiDots);
+          } else if (stage === 'immerse') {
+            cc.className = 'cs-full';
+            isPlannerActive.value = false;
+            Vue.nextTick(updatePoiDots);
+            if (!hasEnteredImmerseForSearch.value) {
+              hasEnteredImmerseForSearch.value = true;
+              flyCesiumCinematic();
+            }
+          } else if (stage === 'plan') {
+            cc.className = 'cs-half';
+            isPlannerActive.value = true;
+            if (!hasEnteredPlanForSearch.value) {
+              hasEnteredPlanForSearch.value = true;
+            }
+            Vue.nextTick(() => resetPlanView());
+          }
+        });
+
+        const isPlannerActive = ref(false);
+        const isFlying = ref(false);
+        const hasFlown = ref(false);
+        let flightCanceled = false;
+
+        const flightProfile = ref('soar');
+
+        const planInitialView = ref(null);
+
+        const popularSearches = [
+          'Grand Canyon',
+          'Glacier National Park',
+          'Yosemite',
+          'Paris',
+          'Santorini',
+          'Tokyo',
+        ];
+
+        const searchFromSuggestion = (query) => {
+          searchQuery.value = query;
+          startDiscovery();
+        };
+
+        const startDiscovery = async () => {
+          if (!searchQuery.value) return;
+          isFetching.value = true;
+          hasEnteredImmerseForSearch.value = false;
+          hasEnteredPlanForSearch.value = false;
+          planInitialView.value = null;
+          mediaCredits.value = [];
+
+          let wikiExt = 'A fascinating global destination.';
+          let destAddress = 'Unknown';
+
+          const sentencesFrom = (text) => {
+            if (!text) return [];
+            return text
+              .split('. ')
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .map((s, idx, arr) => {
+                const hasTerminal = /[.!?]$/.test(s);
+                if (hasTerminal) return s;
+                return idx === arr.length - 1 ? s : s + '.';
+              });
+          };
+
+          try {
+            const geoRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': GOOGLE_API_KEY,
+                'X-Goog-FieldMask': 'places.location,places.formattedAddress,places.editorialSummary'
+              },
+              body: JSON.stringify({ textQuery: searchQuery.value })
+            });
+            const geoData = await geoRes.json();
+            if (geoData.places && geoData.places.length > 0) {
+              const place = geoData.places[0];
+              mapTarget.lat = place.location.latitude;
+              mapTarget.lng = place.location.longitude;
+              destAddress = place.formattedAddress || 'Global Destination';
+              if (place.editorialSummary) {
+                destEditorial.value = place.editorialSummary.text || '';
+                wikiExt = place.editorialSummary.text || wikiExt;
+              }
+            } else {
+              mapTarget.lat = 36.0544;
+              mapTarget.lng = -112.1401;
+            }
+
+            initCesium();
+
+            const WIKIPEDIA_PROXY_URL = new URL('proxy-wikipedia.php', window.location.href).href;
+            const PIXABAY_PROXY_URL = new URL('proxy-pixabay.php', window.location.href).href;
+
+            const [wikiExtResult, pexelsEntries, pixabayEntries, weatherResult, alerts, aq] = await Promise.all([
+              (async () => {
+                try {
+                  const wkRes = await fetch(`${WIKIPEDIA_PROXY_URL}?lat=${mapTarget.lat}&lng=${mapTarget.lng}&name=${encodeURIComponent(searchQuery.value)}`);
+                  if (wkRes.ok) {
+                    const wkData = await wkRes.json();
+                    if (wkData.extract) return wkData.extract;
+                  }
+                } catch (wErr) {
+                  console.warn('Wiki fetch skipped/failed');
+                }
+                return wikiExt;
+              })(),
+              (async () => {
+                const entries = [];
+                try {
+                  const pxRes = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(searchQuery.value)}&per_page=10&size=large`, {
+                    headers: { Authorization: PEXELS_API_KEY }
+                  });
+                  if (pxRes.ok) {
+                    const pxData = await pxRes.json();
+                    if (pxData.videos) {
+                      pxData.videos.forEach(v => {
+                        const file = v.video_files.find(f => f.quality === 'uhd') || v.video_files.find(f => f.quality === 'hd') || v.video_files[0];
+                        if (file && file.link) {
+                          entries.push({
+                            url: file.link,
+                            name: (v.alt || v.id || 'Video').toString(),
+                            photographer: v.user?.name || v.photographer || 'Pexels',
+                            sourceUrl: v.url || ('https://www.pexels.com/video/' + (v.id || ''))
+                          });
+                        }
+                      });
+                    }
+                  }
+                } catch (pErr) {
+                  console.warn('Pexels fetch skipped/failed');
+                }
+                return entries;
+              })(),
+              (async () => {
+                const entries = [];
+                try {
+                  const pbRes = await fetch(`${PIXABAY_PROXY_URL}?type=videos&q=${encodeURIComponent(searchQuery.value)}&per_page=10`);
+                  if (pbRes.ok) {
+                    const pbData = await pbRes.json();
+                    if (pbData.hits) {
+                      pbData.hits.forEach(hit => {
+                        const videoUrl = hit.videos?.large?.url || hit.videos?.medium?.url;
+                        if (videoUrl) {
+                          entries.push({
+                            url: videoUrl,
+                            name: (hit.tags || hit.id || 'Video').toString().split(',')[0].trim(),
+                            photographer: hit.user || 'Pixabay',
+                            sourceUrl: hit.pageURL || 'https://pixabay.com/videos/'
+                          });
+                        }
+                      });
+                    }
+                  }
+                } catch (pbErr) {
+                  console.warn('Pixabay fetch skipped/failed');
+                }
+                return entries;
+              })(),
+              fetchImmerseWeather(mapTarget.lat, mapTarget.lng),
+              fetchWeatherAlerts(mapTarget.lat, mapTarget.lng),
+              fetchAirQuality(mapTarget.lat, mapTarget.lng),
+              fetchNearbyPlaces()
+            ]);
+
+            if (wikiExtResult) wikiExt = wikiExtResult;
+            wikiExtractRef.value = wikiExt;
+
+            const videoEntries = [...pixabayEntries, ...pexelsEntries];
+            const seen = new Set();
+            let orderedVideos = videoEntries.filter(e => { if (seen.has(e.url)) return false; seen.add(e.url); return true; });
+            if (!orderedVideos.length) {
+              orderedVideos = [
+                { url: 'https://videos.pexels.com/video-files/3204908/3204908-uhd_2560_1440_25fps.mp4', name: 'Nature', photographer: 'Pexels', sourceUrl: 'https://www.pexels.com' },
+                { url: 'https://videos.pexels.com/video-files/2855212/2855212-uhd_3840_2160_24fps.mp4', name: 'Landscape', photographer: 'Pexels', sourceUrl: 'https://www.pexels.com' },
+                { url: 'https://videos.pexels.com/video-files/856182/856182-hd_1280_720_24fps.mp4', name: 'Scenic', photographer: 'Pexels', sourceUrl: 'https://www.pexels.com' }
+              ];
+            }
+            mediaCredits.value = orderedVideos.map(e => ({ type: 'video', name: e.name, photographer: e.photographer, sourceUrl: e.sourceUrl }));
+
+            immerseWeather.value = weatherResult.current;
+            weatherForecastDays.value = weatherResult.forecastDays || [];
+            weatherAlerts.value = alerts;
+            weatherAirQuality.value = aq;
+            immersePracticals.value = { bestTime: '', wear: '', bring: '' };
+
+            const editorialText = destEditorial.value && destEditorial.value.trim() ? destEditorial.value.trim() : '';
+            const primaryExtract = editorialText || wikiExt;
+            const sents = sentencesFrom(primaryExtract);
+            const wikiSents = sentencesFrom(wikiExt);
+            const fallbackOverview = sents[0] || primaryExtract;
+            const fallbackClose = sents[1] || sents[0] || wikiSents[0] || wikiExt;
+            const fallbackPerspective = sents[2] || sents[1] || sents[0] || wikiSents[1] || wikiSents[0] || wikiExt;
+
+            // #region agent log
+            _debugLog('index.html:weather-fetch', 'Weather result after fetch', { hasCurrent: !!weatherResult.current, currentKeys: weatherResult.current ? Object.keys(weatherResult.current) : [], weatherSummaryLen: (weatherResult.weatherSummary || '').length }, 'B');
+            // #endregion
+            const trimContext = (s, maxLen = 2400) => (typeof s === 'string' && s.length > maxLen ? s.slice(0, maxLen) + '…' : s);
+            const destContext = {
+              editorialSummary: trimContext(destEditorial.value || wikiExt),
+              wikipediaExtract: trimContext(wikiExt),
+              placeName: searchQuery.value,
+              weatherSummary: weatherResult.weatherSummary || '',
+            };
+
+            let overviewText = fallbackOverview;
+            let line1 = fallbackOverview;
+            let line2 = fallbackClose;
+            let line3 = fallbackPerspective;
+
+            const [overviewResp, immerseResp, practicalsResp, factsResp] = await Promise.all([
+              callGroundedGemini('overview', destContext),
+              callGroundedGemini('immerse_weather_slides', destContext),
+              callGroundedGemini('destination_weather_practicals', destContext),
+              callGroundedGemini('immerse_facts', destContext),
+            ]);
+            if (overviewResp && overviewResp.trim()) overviewText = overviewResp.trim();
+            if (immerseResp && immerseResp.trim()) {
+              const raw = immerseResp.trim();
+              const stripLabel = (s) => s.replace(/^(?:Block\s*[123]|\*\*?(?:The\s+Vibe|Close\s+up|Perspective)\*\*?)\s*[:.]?\s*/i, '').trim();
+              const block2Match = raw.match(/\n\s*(?:Block\s*2|Close\s+up)\s*[:.]\s*/i);
+              const block3Match = raw.match(/\n\s*(?:Block\s*3|Perspective)\s*[:.]\s*/i);
+              const idx2 = block2Match ? raw.indexOf(block2Match[0]) : -1;
+              const idx3 = block3Match ? raw.indexOf(block3Match[0]) : -1;
+              let t1 = '', t2 = '', t3 = '';
+              if (idx2 >= 0 && idx3 >= 0 && idx3 > idx2) {
+                t1 = raw.slice(0, idx2);
+                t2 = raw.slice(idx2, idx3);
+                t3 = raw.slice(idx3);
+              } else if (idx2 >= 0) {
+                t1 = raw.slice(0, idx2);
+                t2 = raw.slice(idx2);
+              } else if (idx3 >= 0) {
+                t1 = raw.slice(0, idx3);
+                t3 = raw.slice(idx3);
+              } else {
+                const byBlock = raw.split(/\n\s*Block\s*[123]\s*[:.]\s*/i).map(p => p.trim()).filter(p => p.length > 15);
+                if (byBlock.length >= 3) {
+                  t1 = byBlock[0];
+                  t2 = byBlock[1];
+                  t3 = byBlock[2];
+                } else if (byBlock.length >= 1) {
+                  t1 = byBlock[0];
+                  if (byBlock[1]) t2 = byBlock[1];
+                  if (byBlock[2]) t3 = byBlock[2];
+                } else {
+                  const paras = raw.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 20);
+                  if (paras.length >= 3) {
+                    t1 = paras[0];
+                    t2 = paras[1];
+                    t3 = paras[2];
+                  } else {
+                    t1 = paras[0] || raw;
+                    if (paras[1]) t2 = paras[1];
+                    if (paras[2]) t3 = paras[2];
+                  }
+                }
+              }
+              const toCompleteSentence = (s) => {
+                if (!s || typeof s !== 'string') return s;
+                const t = s.trim();
+                if (/[.!?]\s*$/.test(t)) return t;
+                const last = Math.max(t.lastIndexOf('. '), t.lastIndexOf('! '), t.lastIndexOf('? '));
+                return last > 0 ? t.slice(0, last + 1).trim() : t;
+              };
+              if (t1) line1 = toCompleteSentence(stripLabel(t1));
+              if (t2) line2 = toCompleteSentence(stripLabel(t2));
+              if (t3) line3 = toCompleteSentence(stripLabel(t3));
+            }
+            const allSents = [...sentencesFrom(primaryExtract), ...wikiSents].filter(Boolean);
+            const distinctFallback = (used) => allSents.find(s => s && !used.has(s)) || primaryExtract.slice(0, 120) + (primaryExtract.length > 120 ? '…' : '');
+            const used = new Set([line1, line2, line3]);
+            if (used.size < 3) {
+              if (line2 === line1) line2 = distinctFallback(used);
+              used.add(line2);
+              if (line3 === line1 || line3 === line2) line3 = distinctFallback(used);
+            }
+            if (line1 === fallbackOverview && line2 === fallbackClose && line3 === fallbackPerspective) {
+              const fallbackLines = await callGroundedGemini('immerse_lines', destContext);
+              if (fallbackLines && fallbackLines.trim()) {
+                const toComplete = (s) => { if (!s) return s; const t = s.trim(); return /[.!?]\s*$/.test(t) ? t : t; };
+                const lines = fallbackLines.split(/\n/).map(s => toComplete(s.replace(/^\d+[.)]\s*/, '').trim())).filter(Boolean);
+                if (lines[0]) line1 = lines[0];
+                if (lines[1]) line2 = lines[1];
+                if (lines[2]) line3 = lines[2];
+                const used2 = new Set([line1, line2, line3]);
+                if (used2.size < 3) {
+                  if (line2 === line1) line2 = distinctFallback(used2);
+                  used2.add(line2);
+                  if (line3 === line1 || line3 === line2) line3 = distinctFallback(used2);
+                }
+              }
+            }
+            if (practicalsResp && practicalsResp.trim()) {
+              const stripPracticalLabel = (s) => s.replace(/^(?:Line\s*[123]|(?:First|Second|Third)\s+line[:\s]*|[\d]+[.)]\s*|Best\s+time[:\s]*|Wear[:\s]*|Bring[:\s]*)\s*/i, '').trim();
+              const isDisclaimer = (s) => /^(the\s+context\s+does\s+not|information\s+on\s+the\s+best\s+time|weather\s+data\s+not\s+available|i\s+(don't|cannot)|no\s+specific)/i.test(s) || s.length < 15;
+              const lines = practicalsResp.split(/\n/).map(s => stripPracticalLabel(s.trim())).filter(s => s.length > 2 && !isDisclaimer(s));
+              immersePracticals.value = {
+                bestTime: lines[0] || '',
+                wear: lines[1] || '',
+                bring: lines[2] || '',
+              };
+            }
+            // #region agent log
+            _debugLog('index.html:practicals-set', 'Practicals after Gemini', { bestTime: !!immersePracticals.value.bestTime, wear: !!immersePracticals.value.wear, bring: !!immersePracticals.value.bring }, 'C');
+            // #endregion
+
+            const arr = [
+              {
+                category: 'Overview',
+                title: searchQuery.value.toUpperCase(),
+                desc: overviewText,
+                videoUrl: null,
+                meta: {
+                  lat: mapTarget.lat,
+                  lng: mapTarget.lng,
+                  address: destAddress,
+                  summary: overviewText
+                }
+              }
+            ];
+
+            if (orderedVideos[0]) {
+              arr.push({
+                category: 'Vibe',
+                title: 'The Vibe',
+                desc: line1,
+                videoUrl: orderedVideos[0].url
+              });
+            }
+            if (orderedVideos[1]) {
+              arr.push({
+                category: 'Sights',
+                title: 'Close up',
+                desc: line2,
+                videoUrl: orderedVideos[1].url
+              });
+            }
+            if (orderedVideos[2]) {
+              arr.push({
+                category: 'Reflection',
+                title: 'Perspective',
+                desc: line3,
+                videoUrl: orderedVideos[2].url
+              });
+            }
+
+            let factsText = factsResp && factsResp.trim() ? factsResp.trim() : '';
+            if (factsText && !/[.!?]\s*$/.test(factsText)) {
+              const last = Math.max(factsText.lastIndexOf('. '), factsText.lastIndexOf('! '), factsText.lastIndexOf('? '));
+              if (last > 0) factsText = factsText.slice(0, last + 1).trim();
+            }
+            const factsVideo = orderedVideos.length >= 4 ? orderedVideos[3].url : null;
+            arr.push({
+              category: 'Facts',
+              title: 'Facts',
+              desc: factsText || 'Key facts about this place.',
+              videoUrl: factsVideo
+            });
+
+            slides.value = arr;
+
+          } catch (e) {
+            console.error('Discovery general fail:', e);
+          } finally {
+            setTimeout(() => {
+              isFetching.value = false;
+              currentStage.value = 'immerse';
+              currentSlide.value = 0;
+              setTimeout(toggleFlight, 300);
+            }, 200);
+          }
+        };
+
+        const fetchNearbyPlaces = async () => {
+          try {
+            placesLoading.value = true;
+            placesError.value = null;
+            const primaryTypes = ['tourist_attraction', 'museum', 'historical_landmark', 'monument', 'park', 'campground'];
+
+            const body = {
+              locationRestriction: {
+                circle: { center: { latitude: mapTarget.lat, longitude: mapTarget.lng }, radius: 50000 }
+              },
+              includedPrimaryTypes: primaryTypes,
+              maxResultCount: 16
+            };
+            const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': GOOGLE_API_KEY,
+                'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount'
+              },
+              body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.error) {
+              placesError.value = data.error.message || 'Places API error';
+              places.value = [];
+            } else if (data.places && data.places.length) {
+              const mapped = data.places.map(p => ({
+                id: p.id,
+                name: p.displayName?.text || 'Unknown',
+                address: p.formattedAddress || '',
+                lat: p.location.latitude,
+                lng: p.location.longitude,
+                rating: typeof p.rating === 'number' ? p.rating : null,
+                userRatingCount: typeof p.userRatingCount === 'number' ? p.userRatingCount : null,
+                cartesian: Cesium.Cartesian3.fromDegrees(p.location.longitude, p.location.latitude, 50),
+                screenX: -100,
+                screenY: -100,
+                visible: false
+              }));
+              mapped.sort((a, b) => {
+                const countA = a.userRatingCount ?? 0;
+                const countB = b.userRatingCount ?? 0;
+                if (countB !== countA) return countB - countA;
+                return (b.rating ?? 0) - (a.rating ?? 0);
+              });
+              places.value = mapped;
+              Vue.nextTick(updatePoiDots);
+            } else {
+              places.value = [];
+            }
+          } catch(e) {
+            console.log('Places failed:', e);
+            placesError.value = 'Unable to load nearby places.';
+            places.value = [];
+          } finally {
+            placesLoading.value = false;
+          }
+        };
+
+        const fetchGooglePlaces = fetchNearbyPlaces;
+
+        const loadMore = () => {
+          if (visibleCount.value < 16) {
+            visibleCount.value += 8;
+            Vue.nextTick(updatePoiDots);
+          }
+        };
+
+        const nextSlide = () => {
+          if (currentSlide.value < slides.value.length - 1) currentSlide.value++;
+        };
+        const prevSlide = () => {
+          if (currentSlide.value > 0) currentSlide.value--;
+        };
+        const handleKeydown = (e) => {
+          if (currentStage.value === 'immerse') {
+            if (e.key === 'ArrowRight') nextSlide();
+            if (e.key === 'ArrowLeft') prevSlide();
+          }
+        };
+
+        const enterPlannerMode = () => { currentStage.value = 'plan'; };
+        const resetToSearch = () => { 
+          currentStage.value = 'search'; 
+          searchQuery.value = '';
+          itinerary.value = [];
+          weatherModalOpen.value = false;
+          mediaCreditsModalOpen.value = false;
+        };
+
+        const jumpToStage = (stage) => {
+          if ((stage === 'immerse' || stage === 'plan') && slides.value.length === 0) {
+            alert('Please search for a destination first!');
+            return;
+          }
+          currentStage.value = stage;
+        };
+
+        const fetchPoiMedia = async (place) => {
+          if (!place || !place.id) return;
+          const existing = poiMedia.value[place.id];
+          if (existing && existing.loaded) return;
+
+          const query = `${place.name || searchQuery.value} ${searchQuery.value || ''} travel landscape`;
+          const headers = { Authorization: PEXELS_API_KEY };
+
+          let items = [];
+          try {
+            const [photoRes, videoRes] = await Promise.all([
+              fetch(
+                `https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=8&orientation=landscape`,
+                { headers }
+              ),
+              fetch(
+                `https://api.pexels.com/videos/search?query=${encodeURIComponent(query)}&per_page=6`,
+                { headers }
+              ),
+            ]);
+
+            if (photoRes.ok) {
+              const photoData = await photoRes.json();
+              if (photoData.photos) {
+                photoData.photos.forEach((p) => {
+                  const url = p.src?.medium || p.src?.landscape || p.src?.large;
+                  if (url) {
+                    const caption = (p.alt || p.photographer || '').toString().trim();
+                    items.push({ type: 'photo', url, caption });
+                    mediaCredits.value.push({
+                      type: 'image',
+                      name: (p.alt || p.id || 'Image').toString(),
+                      photographer: p.photographer || 'Pexels',
+                      sourceUrl: p.url || ('https://www.pexels.com/photo/' + (p.id || ''))
+                    });
+                  }
+                });
+              }
+            }
+
+            if (videoRes.ok) {
+              const videoData = await videoRes.json();
+              if (videoData.videos) {
+                videoData.videos.forEach((v) => {
+                  const file =
+                    v.video_files.find((f) => f.quality === 'uhd') ||
+                    v.video_files.find((f) => f.quality === 'hd') ||
+                    v.video_files[0];
+                  if (file && file.link) {
+                    const caption = (v.alt || v.user?.name || v.photographer || '').toString().trim();
+                    items.push({ type: 'video', url: file.link, caption });
+                    mediaCredits.value.push({
+                      type: 'video',
+                      name: (v.alt || v.id || 'Video').toString(),
+                      photographer: v.user?.name || v.photographer || 'Pexels',
+                      sourceUrl: v.url || ('https://www.pexels.com/video/' + (v.id || ''))
+                    });
+                  }
+                });
+                items = items.filter(i => i.type === 'video').concat(items.filter(i => i.type === 'photo'));
+              }
+            }
+          } catch (err) {
+            console.warn('Pexels POI media failed', err);
+          }
+
+          if (!items.length) {
+            items = [
+              { type: 'placeholder', label: 'Vista', caption: '' },
+              { type: 'placeholder', label: 'Trail detail', caption: '' },
+              { type: 'placeholder', label: 'Nearby views', caption: '' },
+              { type: 'placeholder', label: 'Highlights', caption: '' },
+            ];
+          } else {
+            items = items.slice(0, 3);
+          }
+
+          poiMedia.value = {
+            ...poiMedia.value,
+            [place.id]: { loaded: true, items },
+          };
+        };
+
+        const getPoiMediaSlice = (place) => {
+          const items = getPoiMedia(place);
+          return items.slice(0, 3);
+        };
+
+        const getPoiMedia = (place) => {
+          if (!place || !place.id) {
+            return [
+              { type: 'placeholder', label: 'Vista' },
+              { type: 'placeholder', label: 'Trail detail' },
+              { type: 'placeholder', label: 'Nearby views' },
+              { type: 'placeholder', label: 'Highlights' },
+            ];
+          }
+          const entry = poiMedia.value[place.id];
+          return entry && entry.items && entry.items.length
+            ? entry.items
+            : [
+                { type: 'placeholder', label: 'Vista', caption: '' },
+                { type: 'placeholder', label: 'Trail detail', caption: '' },
+                { type: 'placeholder', label: 'Nearby views', caption: '' },
+                { type: 'placeholder', label: 'Highlights', caption: '' },
+              ];
+        };
+
+        const galleryClasses = (idx) => {
+          if (idx === 0) return 'tall wide';
+          if (idx === 1) return '';
+          if (idx === 2) return 'tall';
+          if (idx === 3) return 'wide';
+          return '';
+        };
+
+        const fetchWithTimeout = (promise, ms) => {
+          return Promise.race([
+            promise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
+          ]);
+        };
+
+        const GROUNDED_GEMINI_URL = new URL('proxy-gemini-grounded.php', window.location.href).href;
+
+        const callGroundedGemini = async (mode, context, customPrompt = '') => {
+          try {
+            const res = await fetchWithTimeout(
+              fetch(GROUNDED_GEMINI_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode, context, prompt: customPrompt || undefined }),
+              }),
+              20000
+            );
+            if (!res.ok) {
+              const errBody = await res.json().catch(() => ({}));
+              const msg = errBody.error || res.statusText || res.status;
+              console.error('Grounded Gemini failed', mode, res.status, msg);
+              return null;
+            }
+            const data = await res.json();
+            return data.text || data.summary || null;
+          } catch (e) {
+            console.warn('Grounded Gemini call failed', mode, e);
+            return null;
+          }
+        };
+
+        const WMO_CODES = { 0: 'Clear', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Foggy', 48: 'Fog', 51: 'Drizzle', 61: 'Rain', 63: 'Rain', 65: 'Heavy rain', 71: 'Snow', 80: 'Showers', 95: 'Thunderstorm', 96: 'Thunderstorm' };
+        const wmoToCondition = (code) => WMO_CODES[code] || (code >= 80 ? 'Showers' : 'Variable');
+
+        const fetchImmerseWeather = async (lat, lng) => {
+          if (typeof lat !== 'number' || typeof lng !== 'number') return { current: null, weatherSummary: '', forecastDays: [] };
+          const key = GOOGLE_API_KEY;
+          const base = 'https://weather.googleapis.com/v1';
+          const loc = `location.latitude=${lat}&location.longitude=${lng}&unitsSystem=IMPERIAL`;
+          const [currentRes, daysRes] = await Promise.all([
+            fetch(`${base}/currentConditions:lookup?key=${encodeURIComponent(key)}&${loc}`),
+            fetch(`${base}/forecast/days:lookup?key=${encodeURIComponent(key)}&${loc}&days=10`)
+          ]);
+          let current = null;
+          let forecastSummary = '';
+          const forecastDays = [];
+          const useGoogle = currentRes.ok && daysRes.ok;
+          if (useGoogle) {
+            try {
+              if (currentRes.ok) {
+                const data = await currentRes.json();
+                const temp = data.temperature?.degrees;
+                const unit = data.temperature?.unit === 'FAHRENHEIT' ? '°F' : '°C';
+                const cond = data.weatherCondition?.description?.text || data.weatherCondition?.type || '';
+                const iconUri = data.weatherCondition?.iconBaseUri || '';
+                current = { temp, unit, condition: cond, iconUri };
+              }
+            } catch (e) {
+              console.warn('Weather current conditions failed', e);
+            }
+            try {
+              if (daysRes.ok) {
+                const data = await daysRes.json();
+                const days = data.forecastDays || [];
+                const dayLabels = ['Today', 'Tomorrow'];
+                const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                days.forEach((d, i) => {
+                  const date = d.date ? new Date(d.date) : null;
+                  const label = i < 2 ? dayLabels[i] : (date ? weekdays[date.getDay()] : 'Day ' + (i + 1));
+                  const cond = d.daytimeForecast?.weatherCondition?.description?.text || d.daytimeForecast?.weatherCondition?.type || d.nighttimeForecast?.weatherCondition?.description?.text || '';
+                  const iconUri = d.daytimeForecast?.weatherCondition?.iconBaseUri || d.nighttimeForecast?.weatherCondition?.iconBaseUri || '';
+                  const dateStr = date && !isNaN(date.getTime()) ? (date.getMonth() + 1) + '/' + date.getDate() : '';
+                  forecastDays.push({
+                    label: label,
+                    dateStr: dateStr,
+                    max: d.maxTemperature?.degrees != null ? Math.round(d.maxTemperature.degrees) : null,
+                    min: d.minTemperature?.degrees != null ? Math.round(d.minTemperature.degrees) : null,
+                    condition: cond,
+                    iconUri: iconUri
+                  });
+                });
+                const highs = days.map(d => d.maxTemperature?.degrees).filter(v => typeof v === 'number');
+                const lows = days.map(d => d.minTemperature?.degrees).filter(v => typeof v === 'number');
+                const highStr = highs.length ? `highs ${Math.round(Math.min(...highs))}-${Math.round(Math.max(...highs))}°F` : '';
+                const lowStr = lows.length ? `lows ${Math.round(Math.min(...lows))}-${Math.round(Math.max(...lows))}°F` : '';
+                const conds = new Set();
+                days.forEach(d => {
+                  const dayDesc = d.daytimeForecast?.weatherCondition?.description?.text || d.daytimeForecast?.weatherCondition?.type;
+                  const nightDesc = d.nighttimeForecast?.weatherCondition?.description?.text || d.nighttimeForecast?.weatherCondition?.type;
+                  if (dayDesc) conds.add(dayDesc);
+                  if (nightDesc) conds.add(nightDesc);
+                });
+                forecastSummary = [highStr, lowStr].filter(Boolean).join(', ');
+                if (conds.size) forecastSummary += '; ' + [...conds].slice(0, 3).join(', ');
+              }
+            } catch (e) {
+              console.warn('Weather daily forecast failed', e);
+            }
+          } else {
+            try {
+              const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto&forecast_days=10`;
+              const omRes = await fetch(omUrl);
+              if (!omRes.ok) throw new Error('Open-Meteo not ok');
+              const om = await omRes.json();
+              const cur = om.current;
+              const daily = om.daily;
+              if (cur && typeof cur.temperature_2m === 'number') {
+                current = {
+                  temp: Math.round(cur.temperature_2m),
+                  unit: '°F',
+                  condition: wmoToCondition(cur.weather_code || 0),
+                  iconUri: ''
+                };
+              }
+              if (daily && daily.time && Array.isArray(daily.time)) {
+                const dayLabels = ['Today', 'Tomorrow'];
+                const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                const maxArr = daily.temperature_2m_max || [];
+                const minArr = daily.temperature_2m_min || [];
+                const codeArr = daily.weather_code || [];
+                daily.time.slice(0, 10).forEach((dateStr, i) => {
+                  const date = new Date(dateStr);
+                  const label = i < 2 ? dayLabels[i] : weekdays[date.getDay()];
+                  forecastDays.push({
+                    label,
+                    dateStr: (date.getMonth() + 1) + '/' + date.getDate(),
+                    max: maxArr[i] != null ? Math.round(maxArr[i]) : null,
+                    min: minArr[i] != null ? Math.round(minArr[i]) : null,
+                    condition: wmoToCondition(codeArr[i] || 0),
+                    iconUri: ''
+                  });
+                });
+                const highs = maxArr.filter(v => typeof v === 'number');
+                const lows = minArr.filter(v => typeof v === 'number');
+                const highStr = highs.length ? `highs ${Math.round(Math.min(...highs))}-${Math.round(Math.max(...highs))}°F` : '';
+                const lowStr = lows.length ? `lows ${Math.round(Math.min(...lows))}-${Math.round(Math.max(...lows))}°F` : '';
+                forecastSummary = [highStr, lowStr].filter(Boolean).join(', ');
+              }
+            } catch (e) {
+              console.warn('Open-Meteo weather fallback failed', e);
+            }
+          }
+          const currentStr = current ? `Currently ${current.temp}${current.unit}${current.condition ? ', ' + current.condition : ''}.` : 'Current conditions unavailable.';
+          const weatherSummary = forecastSummary ? currentStr + ' Next 10 days: ' + forecastSummary + '.' : currentStr;
+          return { current, weatherSummary, forecastDays };
+        };
+
+        const retryWeatherFetch = async () => {
+          if (weatherRetrying.value || mapTarget.lat === 0) return;
+          weatherRetrying.value = true;
+          try {
+            const weatherResult = await fetchImmerseWeather(mapTarget.lat, mapTarget.lng);
+            immerseWeather.value = weatherResult.current;
+            weatherForecastDays.value = weatherResult.forecastDays || [];
+            const [alerts, aq] = await Promise.all([
+              fetchWeatherAlerts(mapTarget.lat, mapTarget.lng),
+              fetchAirQuality(mapTarget.lat, mapTarget.lng)
+            ]);
+            weatherAlerts.value = alerts;
+            weatherAirQuality.value = aq;
+            const trimContext = (s, maxLen = 2400) => (typeof s === 'string' && s.length > maxLen ? s.slice(0, maxLen) + '…' : s);
+            const wikiExt = wikiExtractRef.value || '';
+            const destContext = {
+              editorialSummary: trimContext(destEditorial.value || wikiExt),
+              wikipediaExtract: trimContext(wikiExt),
+              placeName: searchQuery.value,
+              weatherSummary: weatherResult.weatherSummary || '',
+            };
+            const practicalsResp = await callGroundedGemini('destination_weather_practicals', destContext);
+            if (practicalsResp && practicalsResp.trim()) {
+              const stripPracticalLabel = (s) => s.replace(/^(?:Line\s*[123]|(?:First|Second|Third)\s+line[:\s]*|[\d]+[.)]\s*|Best\s+time[:\s]*|Wear[:\s]*|Bring[:\s]*)\s*/i, '').trim();
+              const isDisclaimer = (s) => /^(the\s+context\s+does\s+not|information\s+on\s+the\s+best\s+time|weather\s+data\s+not\s+available|i\s+(don't|cannot)|no\s+specific)/i.test(s) || s.length < 15;
+              const lines = practicalsResp.split(/\n/).map(s => stripPracticalLabel(s.trim())).filter(s => s.length > 2 && !isDisclaimer(s));
+              immersePracticals.value = {
+                bestTime: lines[0] || '',
+                wear: lines[1] || '',
+                bring: lines[2] || '',
+              };
+            }
+          } catch (e) {
+            console.warn('Retry weather fetch failed', e);
+          } finally {
+            weatherRetrying.value = false;
+          }
+        };
+
+        const fetchWeatherAlerts = async (lat, lng) => {
+          if (typeof lat !== 'number' || typeof lng !== 'number') return [];
+          const isUS = lat >= 24 && lat <= 50 && lng >= -125 && lng <= -66;
+          if (!isUS) return [];
+          try {
+            const res = await fetch(`https://api.weather.gov/alerts/active?point=${encodeURIComponent(lat + ',' + lng)}`, {
+              headers: { 'Accept': 'application/geo+json', 'User-Agent': 'Instafan/1.0 (travel app)' }
+            });
+            if (!res.ok) return [];
+            const data = await res.json();
+            const features = data.features || [];
+            return features.slice(0, 20).map(f => ({
+              headline: f.properties?.headline || f.properties?.event || 'Alert',
+              severity: f.properties?.severity,
+              description: f.properties?.description || ''
+            }));
+          } catch (e) {
+            console.warn('Weather alerts fetch failed', e);
+            return [];
+          }
+        };
+
+        const fetchAirQuality = async (lat, lng) => {
+          if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+          try {
+            const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi,pm10,pm2_5,european_aqi`;
+            const res = await fetch(url);
+            if (!res.ok) return null;
+            const data = await res.json();
+            const cur = data.current;
+            if (!cur) return null;
+            const aqi = cur.us_aqi ?? cur.european_aqi;
+            const label = aqi != null ? (aqi <= 50 ? 'Good' : aqi <= 100 ? 'Moderate' : aqi <= 150 ? 'Unhealthy for sensitive' : aqi <= 200 ? 'Unhealthy' : 'Very unhealthy') : null;
+            return { aqi, label, pm10: cur.pm10, pm2_5: cur.pm2_5 };
+          } catch (e) {
+            console.warn('Air quality fetch failed', e);
+            return null;
+          }
+        };
+
+        const emptyPlaceDetails = (placeId) => ({
+          loaded: true,
+          rating: null,
+          userRatingCount: null,
+          generativeSummaryText: '',
+          generativeSummaryDisclosure: '',
+          neighborhoodOverview: '',
+          neighborhoodDescription: '',
+          photos: [],
+          types: [],
+        });
+
+        const fetchPlaceDetails = async (place) => {
+          if (!place || !place.id) return;
+          const existing = poiDetails.value[place.id];
+          if (existing && existing.loaded) return;
+          try {
+            const res = await fetch(
+              `https://places.googleapis.com/v1/places/${encodeURIComponent(place.id)}`,
+              {
+                headers: {
+                  'X-Goog-Api-Key': GOOGLE_API_KEY,
+                  'X-Goog-FieldMask':
+                    'displayName,formattedAddress,rating,userRatingCount,generativeSummary,reviewSummary,reviews,neighborhoodSummary,types,photos,internationalPhoneNumber,websiteUri,regularOpeningHours,currentOpeningHours',
+                },
+              }
+            );
+            if (!res.ok) {
+              poiDetails.value = { ...poiDetails.value, [place.id]: emptyPlaceDetails(place.id) };
+              return;
+            }
+            const data = await res.json();
+            const rating = typeof data.rating === 'number' ? data.rating : null;
+            const userRatingCount = typeof data.userRatingCount === 'number' ? data.userRatingCount : null;
+            // generativeSummary.overview is { text, languageCode }; reviewSummary.text is { text, languageCode }
+            const genOverview = data.generativeSummary?.overview?.text ?? data.generativeSummary?.overview;
+            const generativeSummaryText = (typeof genOverview === 'string' ? genOverview : genOverview?.text)?.trim() || '';
+            const genDisclosure = data.generativeSummary?.disclosureText?.text ?? data.generativeSummary?.disclaimerText?.text ?? data.generativeSummary?.disclosureText ?? data.generativeSummary?.disclaimerText;
+            const generativeSummaryDisclosure = (typeof genDisclosure === 'string' ? genDisclosure : genDisclosure?.text)?.trim() || '';
+            const reviewSummaryText = (data.reviewSummary?.text?.text ?? data.reviewSummary?.text)?.trim() || '';
+            const reviewSummaryDisclosure = (data.reviewSummary?.disclosureText?.text ?? data.reviewSummary?.disclosureText)?.trim() || '';
+            const firstReviewText = Array.isArray(data.reviews) && data.reviews.length
+              ? (data.reviews[0].originalText?.text ?? data.reviews[0].text?.text ?? data.reviews[0].text ?? '')?.trim() || ''
+              : '';
+            const summaryText = generativeSummaryText || reviewSummaryText || firstReviewText;
+            const summaryDisclosure = generativeSummaryDisclosure || reviewSummaryDisclosure;
+            const no = data.neighborhoodSummary?.overview;
+            const nd = data.neighborhoodSummary?.description;
+            const neighborhoodOverview = (typeof no === 'string' ? no : no?.text)?.trim() || '';
+            const neighborhoodDescription = (typeof nd === 'string' ? nd : nd?.text)?.trim() || '';
+            const photos = Array.isArray(data.photos) ? data.photos.map((ph) => ({ name: ph.name })) : [];
+
+            poiDetails.value = {
+              ...poiDetails.value,
+              [place.id]: {
+                loaded: true,
+                rating,
+                userRatingCount,
+                generativeSummaryText: summaryText,
+                generativeSummaryDisclosure: summaryDisclosure,
+                neighborhoodOverview,
+                neighborhoodDescription,
+                photos,
+                types: data.types || [],
+              },
+            };
+          } catch (e) {
+            console.warn('Place Details failed', e);
+            poiDetails.value = { ...poiDetails.value, [place.id]: emptyPlaceDetails(place.id) };
+          }
+        };
+
+        const getPoiDetails = (place) => {
+          if (!place || !place.id) return null;
+          const d = poiDetails.value[place.id];
+          if (!d || !d.loaded) return null;
+          return d;
+        };
+
+        const SUMMARY_MAX_LEN = 180;
+        const getPoiSummaryShort = (place) => {
+          const d = getPoiDetails(place);
+          if (!d || !d.generativeSummaryText) return '';
+          const t = (d.generativeSummaryText || '').trim();
+          if (t.length <= SUMMARY_MAX_LEN) return t;
+          return t.slice(0, SUMMARY_MAX_LEN).trim() + '…';
+        };
+
+        const poiNuggetFailed = ref({});
+        const fetchPoiNugget = async (place) => {
+          if (!place || !place.id) return;
+          if (poiNuggets.value[place.id]) return;
+          if (poiNuggetFailed.value[place.id]) return;
+          const details = poiDetails.value[place.id];
+          const context = {
+            editorialSummary: destEditorial.value || null,
+            wikipediaExtract: wikiExtractRef.value || null,
+            placeName: place.name,
+            placeDetails: details ? {
+              name: place.name,
+              types: details.types || [],
+              rating: details.rating,
+              userRatingCount: details.userRatingCount,
+              generativeSummaryText: details.generativeSummaryText || '',
+              neighborhoodOverview: details.neighborhoodOverview || '',
+              neighborhoodDescription: details.neighborhoodDescription || '',
+            } : null,
+          };
+          try {
+            const nugget = await callGroundedGemini('poi_nugget', context);
+            if (nugget && nugget.trim()) {
+              poiNuggets.value = { ...poiNuggets.value, [place.id]: nugget.trim() };
+            } else {
+              poiNuggetFailed.value = { ...poiNuggetFailed.value, [place.id]: true };
+            }
+          } catch (e) {
+            poiNuggetFailed.value = { ...poiNuggetFailed.value, [place.id]: true };
+          }
+        };
+
+        const getPoiNugget = (place) => {
+          if (!place || !place.id) return '';
+          return poiNuggets.value[place.id] || '';
+        };
+        const isPoiNuggetFailed = (place) => !!(place && place.id && poiNuggetFailed.value[place.id]);
+
+        const fetchPoiModalPhotos = async (place) => {
+          const d = poiDetails.value[place.id];
+          if (!d || !d.photos || d.photos.length === 0) {
+            poiModalPhotoUrls.value = { ...poiModalPhotoUrls.value, [place.id]: [] };
+            return;
+          }
+          const urls = [];
+          for (const photo of d.photos.slice(0, 10)) {
+            try {
+              const res = await fetch(
+                `https://places.googleapis.com/v1/${photo.name}/media?key=${encodeURIComponent(GOOGLE_API_KEY)}&maxWidthPx=1200&skipHttpRedirect=true`
+              );
+              if (res.ok) {
+                const data = await res.json();
+                if (data.photoUri) urls.push(data.photoUri);
+              }
+            } catch (e) {
+              console.warn('Place photo fetch failed', e);
+            }
+          }
+          poiModalPhotoUrls.value = { ...poiModalPhotoUrls.value, [place.id]: urls };
+        };
+
+        const getPoiModalPhotoUrls = (place) => {
+          if (!place || !place.id) return [];
+          return poiModalPhotoUrls.value[place.id] || [];
+        };
+
+        const getPoiModalMedia = (place) => {
+          if (!place || !place.id) return [];
+          const photoUrls = getPoiModalPhotoUrls(place);
+          const poiItems = getPoiMedia(place);
+          const out = [];
+          poiItems.forEach((item) => {
+            const caption = item.caption != null ? String(item.caption).trim() : '';
+            if (item.type === 'photo' && item.url) out.push({ type: 'photo', url: item.url, caption });
+            if (item.type === 'video' && item.url) out.push({ type: 'video', url: item.url, caption });
+          });
+          const outUrls = out.map((o) => o.url);
+          photoUrls.forEach((url) => {
+            if (!outUrls.includes(url)) out.push({ type: 'photo', url, caption: '' });
+          });
+          return out;
+        };
+
+        const getPoiModalCurrentCaption = (place, index) => {
+          if (!place) return '';
+          const media = getPoiModalMedia(place);
+          const item = media[index];
+          return item && item.caption != null ? String(item.caption).trim() : '';
+        };
+
+        const openPoiModal = async (place, startIndex = 0) => {
+          if (!place) return;
+          await fetchPoiMedia(place);
+          await fetchPlaceDetails(place);
+          await fetchPoiModalPhotos(place);
+          poiModalPlace.value = place;
+          const media = getPoiModalMedia(place);
+          const idx = Math.min(startIndex, Math.max(0, media.length - 1));
+          poiModalGalleryIndex.value = idx;
+          nextTick(() => {
+            const el = poiModalStoryRef.value;
+            if (el && el.clientWidth > 0) el.scrollTo({ left: idx * el.clientWidth, behavior: 'auto' });
+            syncPoiModalVideoPlayback();
+          });
+        };
+
+        const closePoiModal = () => {
+          poiModalPlace.value = null;
+        };
+
+        const poiModalGalleryPrev = () => {
+          const el = poiModalStoryRef.value;
+          if (!el || poiModalGalleryIndex.value <= 0) return;
+          const media = poiModalPlace.value ? getPoiModalMedia(poiModalPlace.value) : [];
+          if (media.length <= 1) return;
+          poiModalGalleryIndex.value = Math.max(0, poiModalGalleryIndex.value - 1);
+          el.scrollTo({ left: poiModalGalleryIndex.value * el.clientWidth, behavior: 'smooth' });
+        };
+
+        const poiModalGalleryNext = () => {
+          const el = poiModalStoryRef.value;
+          if (!el || !poiModalPlace.value) return;
+          const media = getPoiModalMedia(poiModalPlace.value);
+          if (media.length <= 1 || poiModalGalleryIndex.value >= media.length - 1) return;
+          poiModalGalleryIndex.value = Math.min(media.length - 1, poiModalGalleryIndex.value + 1);
+          el.scrollTo({ left: poiModalGalleryIndex.value * el.clientWidth, behavior: 'smooth' });
+        };
+
+        const syncPoiModalVideoPlayback = () => {
+          const el = poiModalStoryRef.value;
+          if (!el || el.clientWidth <= 0) return;
+          const slides = el.querySelectorAll('.poi-modal-story-slide');
+          const idx = poiModalGalleryIndex.value;
+          slides.forEach((slide, i) => {
+            const video = slide.querySelector('video');
+            if (video) {
+              if (i === idx) video.play().catch(() => {});
+              else video.pause();
+            }
+          });
+        };
+
+        const onPoiModalStoryScroll = () => {
+          const el = poiModalStoryRef.value;
+          if (!el || el.clientWidth <= 0) return;
+          const idx = Math.round(el.scrollLeft / el.clientWidth);
+          const media = poiModalPlace.value ? getPoiModalMedia(poiModalPlace.value) : [];
+          if (idx >= 0 && idx < media.length) poiModalGalleryIndex.value = idx;
+          nextTick(syncPoiModalVideoPlayback);
+        };
+
+        const focusPlace = async (place) => {
+          activePlaceId.value = place.id;
+          fetchPoiMedia(place);
+          await fetchPlaceDetails(place);
+          if (cesiumViewer && currentStage.value === 'plan' && place.lat) {
+            cesiumViewer.camera.flyTo({
+              destination: Cesium.Cartesian3.fromDegrees(place.lng, place.lat + 0.2, 52000),
+              orientation: {
+                heading: Cesium.Math.toRadians(180),
+                pitch: Cesium.Math.toRadians(-60),
+                roll: 0.0
+              },
+              duration: 1.0
+            });
+          }
+        };
+
+        const addItinerary = (place) => {
+          if (!itinerary.value.find(p => p.id === place.id)) {
+            itinerary.value.push(place);
+          }
+        };
+
+        const initCesium = async () => {
+          if (cesiumViewer) return;
+          try {
+            cesiumViewer = new Cesium.Viewer('cesiumContainer', {
+              imageryProvider: false,
+              baseLayerPicker: false,
+              requestRenderMode: false,
+              timeline: false,
+              animation: false,
+              fullscreenButton: false,
+              geocoder: false,
+              homeButton: false,
+              infoBox: false,
+              sceneModePicker: false,
+              selectionIndicator: false,
+              navigationHelpButton: false
+            });
+            cesiumViewer.scene.globe.show = false;
+
+            const controller = cesiumViewer.scene.screenSpaceCameraController;
+            controller.enableRotate = false;
+            controller.enableTranslate = true;
+            controller.enableZoom = true;
+            controller.minimumZoomDistance = 500;
+            controller.maximumZoomDistance = 5000000;
+            
+            const tileset = await Cesium.createGooglePhotorealistic3DTileset(GOOGLE_API_KEY);
+            cesiumViewer.scene.primitives.add(tileset);
+
+            poiPointsCollection = new Cesium.PointPrimitiveCollection();
+            cesiumViewer.scene.primitives.add(poiPointsCollection);
+
+            if (currentStage.value === 'plan' && places.value.length > 0) {
+              Vue.nextTick(updatePoiDots);
+            }
+
+            cesiumViewer.camera.setView({
+              destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat, 500000),
+              orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
+            });
+
+            cesiumViewer.scene.preRender.addEventListener(() => {
+              if (!isPlannerActive.value || places.value.length === 0) return;
+              
+              const cesiumEl = document.getElementById('cesiumContainer');
+              const isMobile = window.innerWidth <= 768;
+              const mapRight = isMobile
+                ? (cesiumEl && cesiumEl.clientWidth > 0 ? cesiumEl.clientWidth : window.innerWidth)
+                : (window.innerWidth / 2);
+              places.value.forEach(p => {
+                const screenPos = Cesium.SceneTransforms.wgs84ToWindowCoordinates(cesiumViewer.scene, p.cartesian);
+                if (screenPos) {
+                  p.screenX = screenPos.x;
+                  p.screenY = screenPos.y;
+                  const isWithinSplitView = p.screenX > 0 && p.screenX <= mapRight;
+                  p.visible = isWithinSplitView;
+                } else {
+                  p.visible = false;
+                }
+              });
+
+              if (poiPointsRef.length > 0) {
+                const t = Date.now() / 400;
+                const pulse = 1 + 0.25 * Math.sin(t);
+                poiPointsRef.forEach(({ point, baseSize }) => {
+                  point.pixelSize = baseSize * pulse;
+                });
+              }
+            });
+
+            let panState = { active: false, lastX: 0, lastY: 0 };
+            const onPlanMapMouseDown = (e) => {
+              if (e.button !== 0 || currentStage.value !== 'plan' || !cesiumViewer) return;
+              if (e.target.closest('.planner-left') && !e.target.closest('.poi-marker') && !e.target.closest('.poi-card') && !e.target.closest('button')) {
+                panState.active = true;
+                panState.lastX = e.clientX;
+                panState.lastY = e.clientY;
+                e.preventDefault();
+              }
+            };
+            const onPlanMapMouseMove = (e) => {
+              if (!panState.active || !cesiumViewer) return;
+              const dx = e.clientX - panState.lastX;
+              const dy = e.clientY - panState.lastY;
+              panState.lastX = e.clientX;
+              panState.lastY = e.clientY;
+              const carto = Cesium.Cartographic.fromCartesian(cesiumViewer.camera.position, cesiumViewer.scene.globe.ellipsoid);
+              const k = (carto.height || 50000) * 0.00015;
+              cesiumViewer.camera.moveRight(-dx * k);
+              cesiumViewer.camera.moveUp(dy * k);
+            };
+            const onPlanMapMouseUp = () => { panState.active = false; };
+            document.addEventListener('mousedown', onPlanMapMouseDown, true);
+            document.addEventListener('mousemove', onPlanMapMouseMove, true);
+            document.addEventListener('mouseup', onPlanMapMouseUp, true);
+            document.addEventListener('mouseleave', onPlanMapMouseUp, true);
+
+            if (currentStage.value === 'immerse') {
+              flyCesiumCinematic();
+              setTimeout(toggleFlight, 300);
+            }
+          } catch (err) {
+            console.error('Cesium fail', err);
+          }
+        };
+
+        const updatePoiDots = () => {
+          if (!poiPointsCollection || !cesiumViewer) return;
+          poiPointsCollection.removeAll();
+          poiPointsRef.length = 0;
+          if (!isPlannerActive.value || !displayedPlaces.value.length) return;
+          const placesToShow = displayedPlaces.value;
+          placesToShow.forEach((p, idx) => {
+            const cartesian = p.cartesian || (typeof p.lng === 'number' && typeof p.lat === 'number'
+              ? Cesium.Cartesian3.fromDegrees(p.lng, p.lat, 50)
+              : null);
+            if (!cartesian) return;
+            const baseSize = idx === 0 ? 14 : 10;
+            const point = poiPointsCollection.add({
+              position: cartesian,
+              color: Cesium.Color.WHITE,
+              pixelSize: baseSize,
+              outlineColor: Cesium.Color.DARKGRAY,
+              outlineWidth: 2,
+              disableDepthTestDistance: Number.POSITIVE_INFINITY
+            });
+            poiPointsRef.push({ point, baseSize });
+          });
+        };
+
+        const flyCesiumCinematic = () => {
+          if (!cesiumViewer) return;
+          const center = flyThroughCenter.value;
+          cesiumViewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(center.lng, center.lat, 500000),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
+          });
+        };
+
+        const flyToAsync = (options) => {
+          return new Promise((resolve) => {
+            if (flightCanceled) return resolve();
+            cesiumViewer.camera.flyTo({
+              ...options,
+              complete: resolve,
+              cancel: resolve
+            });
+          });
+        };
+
+        const executeFlightSequence = async () => {
+          if (!cesiumViewer) return;
+          flightCanceled = false;
+          isFlying.value = true;
+          hasFlown.value = true;
+
+          const center = flyThroughCenter.value;
+          const lat = typeof center.lat === 'number' ? center.lat : mapTarget.lat;
+          const lng = typeof center.lng === 'number' ? center.lng : mapTarget.lng;
+
+          const deltaOneMile = 0.015;
+          const heightSpace = 22000000;
+          const height90kFt = 27432;
+          const height34kFt = 10363;
+          const height50kFt = 15240;
+          const segment2Duration = 24.0;
+
+          // Segment 0: Start in space so the globe is visible
+          cesiumViewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(lng, lat - 10 * deltaOneMile, heightSpace),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
+          });
+
+          // Descent from space down to 90,000 ft
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(lng, lat - 10 * deltaOneMile, height90kFt),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-30), roll: 0 },
+            duration: 14.0,
+          });
+          if (flightCanceled) return;
+
+          // Segment 1: 10-mile descent to 34,000 ft at POI, looking down on an angle
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(lng, lat, height34kFt),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-30), roll: 0 },
+            duration: 18.0,
+          });
+          if (flightCanceled) return;
+
+          // Segment 2: 20 miles level at 34,000 ft, looking down at 110° (steep)
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(lng, lat + 20 * deltaOneMile, height34kFt),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-70), roll: 0 },
+            duration: segment2Duration,
+          });
+          if (flightCanceled) return;
+
+          // Segment 3: 20-mile climb to 50,000 ft, looking back, 40% slower
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(lng, lat + 40 * deltaOneMile, height50kFt),
+            orientation: { heading: Cesium.Math.toRadians(180), pitch: Cesium.Math.toRadians(-20), roll: 0 },
+            duration: segment2Duration * 1.4,
+          });
+          if (flightCanceled) return;
+
+          // Segment 4: Frame all displayed places so dots are in view
+          if (displayedPlaces.value.length > 0) {
+            framePlaces({ useAll: false, birdseye: true, padding: 1.3 });
+          }
+
+          if (!flightCanceled) {
+            isFlying.value = false;
+          }
+        };
+
+        const toggleFlight = () => {
+          if (!cesiumViewer) return;
+          const center = flyThroughCenter.value;
+          if (center.lat === 0 && center.lng === 0 && mapTarget.lat === 0) return;
+          if (isFlying.value) {
+            flightCanceled = true;
+            isFlying.value = false;
+            cesiumViewer.camera.cancelFlight();
+          } else {
+            executeFlightSequence();
+          }
+        };
+
+        const flyCesiumInteractive = () => {
+          if (!cesiumViewer) return;
+          const center = places.value.length > 0 ? flyThroughCenter.value : mapTarget;
+          const clat = typeof center.lat === 'number' ? center.lat : mapTarget.lat;
+          const clng = typeof center.lng === 'number' ? center.lng : mapTarget.lng;
+          if (clat === 0 && clng === 0) return;
+          const destination = Cesium.Cartesian3.fromDegrees(clng, clat - 0.15, 180000);
+          const orientation = {
+            heading: Cesium.Math.toRadians(0),
+            pitch: Cesium.Math.toRadians(-80),
+            roll: 0.0
+          };
+          cesiumViewer.camera.flyTo({
+            destination,
+            orientation,
+            duration: 2.5
+          });
+          planInitialView.value = { destination, orientation };
+        };
+
+        const framePlaces = (options = {}) => {
+          if (!cesiumViewer || !places.value.length || mapTarget.lat === 0) return;
+          const CesiumRef = window.Cesium;
+
+          const source = options.useAll ? places.value : displayedPlaces.value;
+          const positions = source
+            .filter((p) => p && typeof p.lat === 'number' && typeof p.lng === 'number')
+            .map((p) => p.cartesian || CesiumRef.Cartesian3.fromDegrees(p.lng, p.lat, 50));
+          if (positions.length === 0) return;
+
+          const boundingSphere = CesiumRef.BoundingSphere.fromPoints(positions);
+          const padding = options.padding != null ? options.padding : 1.3;
+          boundingSphere.radius = Math.max(boundingSphere.radius, 500) * padding;
+
+          cesiumViewer.camera.flyToBoundingSphere(boundingSphere, {
+            duration: 1.8,
+            pitch: CesiumRef.Math.toRadians(options.birdseye ? -85 : -70)
+          });
+        };
+
+        const mapZoomIn = () => {
+          if (!cesiumViewer) return;
+          cesiumViewer.camera.zoomIn(18000);
+        };
+        const mapZoomOut = () => {
+          if (!cesiumViewer) return;
+          cesiumViewer.camera.zoomOut(18000);
+        };
+
+        const resetPlanView = () => {
+          activePlaceId.value = null;
+          updatePoiDots();
+          if (cesiumViewer && places.value.length) {
+            framePlaces({ useAll: true, birdseye: true });
+          } else if (cesiumViewer && planInitialView.value) {
+            cesiumViewer.camera.flyTo({
+              destination: planInitialView.value.destination,
+              orientation: planInitialView.value.orientation,
+              duration: 2.2
+            });
+          } else {
+            flyCesiumInteractive();
+          }
+        };
+
+        onMounted(() => {
+          window.addEventListener('keydown', handleKeydown);
+        });
+        
+        onUnmounted(() => {
+          window.removeEventListener('keydown', handleKeydown);
+        });
+
+        return {
+          currentStage,
+          searchQuery,
+          isFetching,
+          popularSearches,
+          searchFromSuggestion,
+          slides,
+          currentSlide,
+          places,
+          itinerary,
+          activePlaceId,
+          startDiscovery,
+          nextSlide,
+          prevSlide,
+          enterPlannerMode,
+          resetToSearch,
+          jumpToStage,
+          addItinerary,
+          focusPlace,
+          toggleFlight,
+          isFlying,
+          hasFlown,
+          immerseWeather,
+          weatherForecastDays,
+          weatherAlerts,
+          weatherAirQuality,
+          immersePracticals,
+          weatherModalOpen,
+          weatherRetrying,
+          retryWeatherFetch,
+          mediaCredits,
+          mediaCreditsModalOpen,
+          resetPlanView,
+          mapZoomIn,
+          mapZoomOut,
+          displayedPlaces,
+          visibleCount,
+          loadMore,
+          placesLoading,
+          placesError,
+          flightProfile,
+          getPoiMedia,
+          galleryClasses,
+          getPoiDetails,
+          getPoiNugget,
+          isPoiNuggetFailed,
+          openPoiModal,
+          closePoiModal,
+          getPoiModalPhotoUrls,
+          getPoiModalMedia,
+          getPoiSummaryShort,
+          getPoiMediaSlice,
+          poiModalPlace,
+          poiModalStoryRef,
+          poiModalGalleryIndex,
+          poiModalGalleryPrev,
+          poiModalGalleryNext,
+          onPoiModalStoryScroll,
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
+

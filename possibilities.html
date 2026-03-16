@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Instafan – Possibilities Pipeline</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  
+  <!-- Vue 3 CDN for demonstration -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  
+  <style>
+    /* Reset & Core Design System */
+    :root {
+      --bg-dark: #09090b;
+      --bg-glass: rgba(15, 15, 20, 0.6);
+      --border-glass: rgba(255, 255, 255, 0.1);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #14b8a6;
+      --accent-hover: #0d9488;
+      --ease: cubic-bezier(0.25, 1, 0.5, 1);
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    
+    /* Background Elements */
+    .hero-bg {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      z-index: -2;
+      object-fit: cover;
+      transition: filter 0.8s var(--ease), opacity 0.8s var(--ease);
+    }
+    
+    .overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      z-index: -1;
+      background: linear-gradient(to top, rgba(9, 9, 11, 0.9) 0%, rgba(9, 9, 11, 0.2) 50%, rgba(9, 9, 11, 0.6) 100%);
+      transition: background 0.8s var(--ease);
+    }
+    
+    /* App Layout */
+    #app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    /* Top Navigation / Toggle Controller */
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 24px 40px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.8rem;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+    }
+    
+    .mode-switch {
+      display: flex;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid var(--border-glass);
+      border-radius: 40px;
+      padding: 4px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 10px 24px;
+      border-radius: 30px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s var(--ease);
+    }
+    
+    .mode-btn.active {
+      background: var(--text-main);
+      color: var(--bg-dark);
+      box-shadow: 0 4px 12px rgba(255,255,255,0.1);
+    }
+    
+    /* Main Content Area */
+    .content-area {
+      flex: 1;
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+      transition: opacity 0.5s var(--ease), transform 0.5s var(--ease);
+    }
+    
+    .view-enter-active, .view-leave-active {
+      transition: opacity 0.5s var(--ease), transform 0.5s var(--ease);
+    }
+    .view-enter-from { opacity: 0; transform: translateY(20px); }
+    .view-leave-to { opacity: 0; transform: translateY(-20px); }
+    
+    /* Headers */
+    .section-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 3.5rem;
+      margin-bottom: 8px;
+      line-height: 1.1;
+    }
+    
+    .section-subtitle {
+      font-size: 1.2rem;
+      color: var(--text-muted);
+      margin-bottom: 48px;
+      max-width: 600px;
+    }
+    
+    /* Component Grid */
+    .component-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+    }
+    
+    /* API Card Component */
+    .api-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      border-radius: 24px;
+      padding: 28px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.4s var(--ease), border-color 0.4s var(--ease);
+    }
+    
+    .api-card:hover {
+      transform: translateY(-5px);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+    
+    .api-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: linear-gradient(45deg, transparent, rgba(255,255,255,0.03));
+      pointer-events: none;
+    }
+    
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    
+    .card-category {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    
+    .card-source {
+      background: rgba(255,255,255,0.1);
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+    
+    .card-title {
+      font-size: 1.4rem;
+      margin-bottom: 12px;
+    }
+    
+    .card-desc {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      flex: 1;
+      margin-bottom: 24px;
+    }
+    
+    .mock-ui {
+      background: rgba(0,0,0,0.3);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      color: #a1a1aa;
+      border: 1px solid rgba(255,255,255,0.05);
+    }
+    
+    /* Planner Mode specific styles */
+    .planner-theme .overlay {
+      background: var(--bg-dark); /* Solidify background for planner */
+    }
+    .planner-theme .hero-bg {
+      filter: blur(30px) opacity(0.3) grayscale(0.5);
+    }
+    
+    .booking-btn {
+      background: var(--text-main);
+      color: var(--bg-dark);
+      border: none;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      margin-top: auto;
+      transition: background 0.3s;
+    }
+    .booking-btn:hover { background: #e2e8f0; }
+  </style>
+</head>
+<body class="immersive-theme">
+  
+  <div id="app" :class="themeClass">
+    <!-- Ambient Background -->
+    <video 
+      class="hero-bg" 
+      autoplay muted loop playsinline
+      src="11892851-hd_1280_720_24fps.mp4"
+      poster="faces-plces.png"
+    ></video>
+    <div class="overlay"></div>
+
+    <!-- Top Navigation -->
+    <header class="top-nav">
+      <div class="brand">Instafan</div>
+      
+      <!-- The Mode Toggle -->
+      <div class="mode-switch">
+        <button 
+          @click="mode = 'immersive'" 
+          :class="['mode-btn', { active: mode === 'immersive' }]"
+        >
+          Immersive
+        </button>
+        <button 
+          @click="mode = 'planner'" 
+          :class="['mode-btn', { active: mode === 'planner' }]"
+        >
+          Planner
+        </button>
+      </div>
+    </header>
+
+    <!-- Content Controller -->
+    <transition name="view" mode="out-in">
+      
+      <!-- IMMERSIVE MODE ("Dream & Feel") -->
+      <main v-if="mode === 'immersive'" class="content-area" key="immersive">
+        <h1 class="section-title">Havana, Cuba</h1>
+        <p class="section-subtitle">Immerse yourself in the rhythm, colors, and history before you book. Close your eyes and listen, or explore the streets.</p>
+        
+        <div class="component-grid">
+          
+          <!-- Component: Ambient Audio -->
+          <div class="api-card">
+            <div class="card-header">
+              <span class="card-category">Vibe & Soundscape</span>
+              <span class="card-source">ElevenLabs + SFX</span>
+            </div>
+            <h2 class="card-title">&lt;SpatialAudioPlayer /&gt;</h2>
+            <p class="card-desc">Generates ambient spatial audio based on the locale's tags. Hear the distant salsa music, vintage car engines, and ocean breeze mixing dynamically.</p>
+            <div class="mock-ui">
+              ▶ Playing: Havana_Streets_Afternoon.mp3<br>
+              Layers: Music (60%), City Sounds (40%)
+            </div>
+          </div>
+
+          <!-- Component: Visual Flow -->
+          <div class="api-card">
+            <div class="card-header">
+              <span class="card-category">Cinematic Movement</span>
+              <span class="card-source">Pexels + Mapillary</span>
+            </div>
+            <h2 class="card-title">&lt;CinematicBackground /&gt;</h2>
+            <p class="card-desc">Hooks the background to hyper-local video and crowd-sourced street imagery. Transitions smoothly as you "walk" through the digital space.</p>
+            <div class="mock-ui">
+              Stream: Pexels API ("Malecón Havana")<br>
+              Fallback: Mapillary Pano Sequence
+            </div>
+          </div>
+
+          <!-- Component: Deep Culture -->
+          <div class="api-card">
+            <div class="card-header">
+              <span class="card-category">History & Culture</span>
+              <span class="card-source">Wikipedia + LM Studio</span>
+            </div>
+            <h2 class="card-title">&lt;CulturalOverlay /&gt;</h2>
+            <p class="card-desc">LM Studio takes Wikipedia data and structures it into digestible, poetic "Taste", "History", and "Rhythm" cards. Ask it "What is the food like here?"</p>
+            <div class="mock-ui">
+              Insta AI: "Expect robust flavors of garlic, cumin, and slow-roasted pork..."
+            </div>
+          </div>
+          
+          <!-- Component: 3D Flyover -->
+          <div class="api-card">
+            <div class="card-header">
+              <span class="card-category">Geography</span>
+              <span class="card-source">Google 3D Tiles / Cesium</span>
+            </div>
+            <h2 class="card-title">&lt;FlyoverMap /&gt;</h2>
+            <p class="card-desc">Triggers breathtaking orbital fly-ins around major landmarks. This replaces standard Maps for high-impact emotional connection.</p>
+            <div class="mock-ui">
+              Cesium.Camera.flyTo({ destination: OldHavana })
+            </div>
+          </div>
+
+        </div>
+      </main>
+      
+      <!-- PLANNER MODE ("Book & Execute") -->
+      <main v-else class="content-area" key="planner">
+        <h1 class="section-title">Havana Itinerary</h1>
+        <p class="section-subtitle">You've felt the vibe. Now assemble the perfect trip. Prices, proximity, and reservations at a glance.</p>
+        
+        <div class="component-grid">
+
+          <!-- Component: Logistics Map -->
+          <div class="api-card">
+            <div class="card-header">
+              <span class="card-category">Routing & Distance</span>
+              <span class="card-source">Google Map Tiles</span>
+            </div>
+            <h2 class="card-title">&lt;LogisticsMap /&gt;</h2>
+            <p class="card-desc">Switches from 3D flyovers to crisp, efficient 2D roadmaps. Optimized for understanding hotel distances to attractions.</p>
+            <div class="mock-ui" style="height: 80px; background: #e2e8f0; color: #000; display: flex; align-items: center; justify-content: center; border-radius: 8px; margin-bottom: 12px;">
+              [ 2D Interactive Roadmap Rendered ]
+            </div>
+          </div>
+
+          <!-- Component: Accommodations -->
+          <div class="api-card">
+            <div class="card-header">
+              <span class="card-category">Booking Funnel</span>
+              <span class="card-source">Google Places + Affiliates</span>
+            </div>
+            <h2 class="card-title">&lt;PlaceListings /&gt;</h2>
+            <p class="card-desc">Airbnb-style property cards, highly structured. Uses Google Places Place Details for ratings, reviews, and precise imagery.</p>
+            <button class="booking-btn">Check Availability · $120/nt</button>
+          </div>
+
+          <!-- Component: Itinerary Cart -->
+          <div class="api-card">
+            <div class="card-header">
+              <span class="card-category">Trip State</span>
+              <span class="card-source">Pinia (Vue Store)</span>
+            </div>
+            <h2 class="card-title">&lt;ItineraryCart /&gt;</h2>
+            <p class="card-desc">Drag and drop places from the map into your daily timeline. Syncs to the Cloud to share with travel companions.</p>
+            <div class="mock-ui">
+              Day 1: Arrive & Explore Malecón<br>
+              Day 2: Classic Car Tour (Saved)
+            </div>
+          </div>
+
+        </div>
+      </main>
+      
+    </transition>
+  </div>
+
+  <script>
+    const { createApp, ref, computed } = Vue;
+
+    createApp({
+      setup() {
+        // App State: 'immersive' or 'planner'
+        const mode = ref('immersive');
+        
+        const themeClass = computed(() => {
+          return mode.value === 'planner' ? 'planner-theme' : 'immersive-theme';
+        });
+
+        // Effect to update body class for full page styling control
+        Vue.watchEffect(() => {
+          document.body.className = themeClass.value;
+        });
+
+        return {
+          mode,
+          themeClass
+        }
+      }
+    }).mount('#app')
+  </script>
+</body>
+</html>

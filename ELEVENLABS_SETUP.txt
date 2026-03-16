@@ -1,0 +1,33 @@
+ElevenLabs API key (for proxy-elevenlabs-sfx.php)
+
+The app plays SFX only from local files (audio/sfx/). It does not call the proxy at runtime.
+The proxy is used only when building the library (build-sfx-library.php?run=1 or CLI): it generates missing files and saves them to audio/sfx/. Never commit the key.
+
+--- EASIEST & SECURE (SiteGround, shared hosting, any server) ---
+
+1. In the same folder as proxy-elevenlabs-sfx.php, create a file named exactly:  .env
+
+2. Put one line in it (replace with your real key):
+   ELEVENLABS_API_KEY=your_actual_key_here
+
+3. Save. Done.
+
+- .env is in .gitignore so it won't be committed if you use Git.
+- .htaccess is set to block web access to .env so nobody can request it in a browser.
+- The proxy reads .env only on the server; the key never goes to the client.
+
+On SiteGround: use File Manager or FTP, create .env in the app folder (e.g. public_html/your-app/), add that one line, save.
+
+--- Optional: copy from example ---
+
+  cp .env.example .env
+  then edit .env and replace your_key_here with your real key.
+
+--- Local (MAMP) ---
+
+Same as above: create .env with ELEVENLABS_API_KEY=... in the project folder.
+Or in Terminal before starting MAMP: export ELEVENLABS_API_KEY=your_key
+
+--- If the key is not set ---
+
+The proxy still serves any existing MP3s from audio/sfx/. Only "generate when file is missing" will fail with 503.

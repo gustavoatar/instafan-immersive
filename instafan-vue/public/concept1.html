@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Instafan – Paris Concept (Split)</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script>window.CESIUM_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/';</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Cesium.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Widgets/widgets.min.css" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-dark: #09090b;
+      --bg-glass: rgba(15, 15, 20, 0.4);
+      --border-glass: rgba(255, 255, 255, 0.1);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #14b8a6;
+      --ease: cubic-bezier(0.25, 1, 0.5, 1);
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    /* Top Navigation Absolute Overlay */
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 24px 40px;
+      position: absolute;
+      top: 0; left: 0; width: 100%;
+      z-index: 100;
+      pointer-events: none; /* Let clicks pass through except on children */
+    }
+    .top-nav * { pointer-events: auto; }
+
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.8rem;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      color: #fff;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+    }
+    .mode-switch {
+      display: flex;
+      background: rgba(0,0,0,0.5);
+      border: 1px solid var(--border-glass);
+      border-radius: 40px;
+      padding: 4px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 10px 24px;
+      border-radius: 30px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s var(--ease);
+    }
+    .mode-btn.active {
+      background: var(--text-main);
+      color: var(--bg-dark);
+      box-shadow: 0 4px 12px rgba(255,255,255,0.1);
+    }
+
+    /* Immersive Mode Split View */
+    .immersive-split {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+    }
+    .split-half {
+      flex: 1;
+      height: 100%;
+      position: relative;
+    }
+
+    /* Left Gallery Side */
+    .gallery-side {
+      background: #000;
+      position: relative;
+    }
+    .gallery-image {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background-size: cover;
+      background-position: center;
+      transition: opacity 1.2s var(--ease);
+      opacity: 0;
+    }
+    .gallery-image.active {
+      opacity: 1;
+    }
+    
+    /* Elegant Cultural Overlay */
+    .elegant-overlay {
+      position: absolute;
+      bottom: 40px;
+      left: 40px;
+      right: 40px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--border-glass);
+      border-radius: 24px;
+      padding: 40px;
+      box-shadow: 0 30px 60px rgba(0,0,0,0.4);
+    }
+    .overlay-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 4.5rem;
+      line-height: 1;
+      margin-bottom: 16px;
+      color: #fff;
+    }
+    .overlay-desc {
+      font-size: 1.15rem;
+      line-height: 1.6;
+      color: #e2e8f0;
+      display: -webkit-box;
+      -webkit-line-clamp: 5;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Right Cesium Side */
+    .cesium-side {
+      background: #000;
+    }
+    #cesiumContainer {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Planner Mode */
+    .planner-view {
+      padding: 120px 40px 40px;
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+      background: var(--bg-dark);
+      min-height: 100vh;
+    }
+    
+    .section-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 3.5rem;
+      margin-bottom: 8px;
+    }
+    .section-subtitle {
+      font-size: 1.2rem;
+      color: var(--text-muted);
+      margin-bottom: 48px;
+    }
+    .component-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+    }
+
+    .api-card {
+      background: rgba(15, 15, 20, 0.9);
+      border: 1px solid var(--border-glass);
+      border-radius: 24px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .card-category { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--accent); font-weight: 600; }
+    .card-source { background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 12px; font-size: 0.7rem; color: var(--text-muted); }
+    .card-title { font-size: 1.4rem; margin-bottom: 12px; }
+    .card-desc { font-size: 0.95rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 24px; }
+    
+    .mock-ui {
+      background: rgba(0,0,0,0.5);
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 0.9rem;
+      border: 1px solid rgba(255,255,255,0.05);
+      flex: 1;
+      overflow-y: auto;
+      max-height: 350px;
+    }
+    .booking-item {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: 12px 0;
+    }
+    .booking-item:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  
+  <div id="app">
+
+    <header class="top-nav">
+      <div class="brand">Instafan Concept</div>
+      <div class="mode-switch">
+        <button @click="mode = 'immersive'" :class="['mode-btn', { active: mode === 'immersive' }]">Immersive</button>
+        <button @click="mode = 'planner'" :class="['mode-btn', { active: mode === 'planner' }]">Planner</button>
+      </div>
+    </header>
+
+    <!-- IMMERSIVE MODE (Split Screen) -->
+    <div v-show="mode === 'immersive'" class="immersive-split">
+      
+      <!-- Left: Rotating Pexels Gallery & Cultural Overlay -->
+      <div class="split-half gallery-side">
+        <!-- Gallery Images -->
+        <div 
+          v-for="(img, idx) in pexelsPhotos" 
+          :key="img.id"
+          class="gallery-image"
+          :class="{ active: currentPhotoIndex === idx }"
+          :style="{ backgroundImage: 'url(' + img.src.large2x + ')' }"
+        ></div>
+
+        <!-- Elegant Content Overlay -->
+        <div class="elegant-overlay">
+          <h1 class="overlay-title">{{ wikiData.title || 'Paris' }}</h1>
+          <p class="overlay-desc">
+            <span v-if="loading.wiki">Discovering the history...</span>
+            <span v-else>{{ wikiData.extract }}</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Right: Cesium Flyover -->
+      <div class="split-half cesium-side">
+        <div id="cesiumContainer"></div>
+      </div>
+
+    </div>
+
+    <!-- PLANNER MODE -->
+    <div v-show="mode === 'planner'" class="planner-view">
+      <h1 class="section-title">Paris Itinerary</h1>
+      <p class="section-subtitle">You've felt the vibe. Now assemble the perfect trip.</p>
+      
+      <div class="component-grid">
+        
+        <div class="api-card" style="grid-column: span 2;">
+          <div class="card-header">
+            <span class="card-category">Explore Places</span>
+            <span class="card-source">Google Places API</span>
+          </div>
+          <h2 class="card-title">Attractions & Accommodations</h2>
+          <div class="mock-ui">
+            <div v-if="loading.places">Fetching places...</div>
+            <div v-else>
+              <div v-for="place in placesList" :key="place.id" class="booking-item">
+                <div>
+                  <strong style="color:white">{{ place.name }}</strong><br>
+                  <span style="color:#94a3b8; font-size:0.85rem;">{{ place.address }}</span>
+                </div>
+                <button style="background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:white; border-radius:6px; padding:6px 12px; cursor:pointer;" @click="addToItinerary(place)">
+                  + Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="api-card">
+          <div class="card-header">
+            <span class="card-category">Trip State</span>
+            <span class="card-source">Local State</span>
+          </div>
+          <h2 class="card-title">Your Map</h2>
+          <div class="mock-ui">
+            <div v-if="itinerary.length === 0" style="color:#94a3b8;">No places saved yet. Explore the attractions!</div>
+            <ul v-else style="padding-left:16px;">
+              <li v-for="item in itinerary" :key="item.id" style="margin-bottom:8px; color:white;">
+                {{ item.name }}
+              </li>
+            </ul>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const { createApp, ref, reactive, onMounted, onUnmounted } = Vue;
+
+    const PARIS = { lat: 48.8584, lng: 2.2945 }; 
+    const GOOGLE_API_KEY = 'AIzaSyDsD3bE8J_enmv1EIaAgbntVuFgYlXt4yg';
+    const PEXELS_API_KEY = 'yKaJ2w9sAkp4A1NMD4psdjplOguBHq0PwivqOavQQvY1yce5Sf5dU987';
+
+    createApp({
+      setup() {
+        const mode = ref('immersive');
+        
+        // Pexels Photo State
+        const pexelsPhotos = ref([]);
+        const currentPhotoIndex = ref(0);
+        let photoInterval = null;
+
+        const wikiData = ref({});
+        const placesList = ref([]);
+        const itinerary = ref([]);
+        
+        const loading = reactive({
+          pexels: true,
+          wiki: true,
+          places: true
+        });
+
+        // Fetch Photos instead of Videos
+        const fetchPexels = async () => {
+          try {
+            const res = await fetch(`https://api.pexels.com/v1/search?query=Paris+landmarks&per_page=10`, {
+              headers: { Authorization: PEXELS_API_KEY }
+            });
+            const data = await res.json();
+            if (data.photos && data.photos.length > 0) {
+              pexelsPhotos.value = data.photos;
+              startGalleryRotation();
+            }
+          } catch (e) { console.error('Pexels fail:', e); }
+          loading.pexels = false;
+        };
+
+        const startGalleryRotation = () => {
+          if (photoInterval) clearInterval(photoInterval);
+          photoInterval = setInterval(() => {
+            currentPhotoIndex.value = (currentPhotoIndex.value + 1) % pexelsPhotos.value.length;
+          }, 4500); // 4.5 seconds per photo
+        };
+
+        const fetchWiki = async () => {
+          try {
+            const res = await fetch(`proxy-wikipedia.php?lat=${PARIS.lat}&lng=${PARIS.lng}&name=Paris`);
+            const data = await res.json();
+            wikiData.value = data;
+          } catch (e) {
+            wikiData.value = { title: "Paris", extract: "Paris is the capital and most populous city of France. Since the 17th century, Paris has been one of the world's major centres of finance, diplomacy, commerce, fashion, gastronomy, and science." };
+          }
+          loading.wiki = false;
+        };
+
+        const fetchPlaces = async () => {
+          try {
+            const body = { textQuery: 'Paris tourist attractions', maxResultCount: 6 };
+            const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': GOOGLE_API_KEY,
+                'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress'
+              },
+              body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.places) {
+              placesList.value = data.places.map(p => ({
+                id: p.id,
+                name: p.displayName.text,
+                address: p.formattedAddress
+              }));
+            }
+          } catch (e) { console.error('Places fail:', e); }
+          loading.places = false;
+        };
+
+        const initCesium = async () => {
+          setTimeout(async () => {
+            try {
+              const viewer = new Cesium.Viewer('cesiumContainer', {
+                imageryProvider: false, baseLayerPicker: false, timeline: false,
+                animation: false, homeButton: false, navigationHelpButton: false,
+                sceneModePicker: false, geocoder: false, fullscreenButton: false, globe: false
+              });
+              
+              try {
+                const tileset = await Cesium.createGooglePhotorealistic3DTileset(GOOGLE_API_KEY);
+                viewer.scene.primitives.add(tileset);
+              } catch (e) {
+                const root3dUrl = 'https://tile.googleapis.com/v1/3dtiles/root.json?key=' + GOOGLE_API_KEY;
+                const tileset = await Cesium.Cesium3DTileset.fromUrl(root3dUrl);
+                viewer.scene.primitives.add(tileset);
+              }
+
+              setTimeout(() => {
+                viewer.camera.flyTo({
+                  destination: Cesium.Cartesian3.fromDegrees(2.2945, 48.8584, 800), 
+                  orientation: { 
+                    heading: Cesium.Math.toRadians(45), pitch: Cesium.Math.toRadians(-20), roll: 0 
+                  },
+                  duration: 5.0
+                });
+              }, 1000);
+            } catch (e) { console.error('Cesium init fail', e); }
+          }, 800);
+        };
+
+        const addToItinerary = (place) => {
+          if (!itinerary.value.find(p => p.id === place.id)) itinerary.value.push(place);
+        };
+
+        onMounted(() => {
+          fetchPexels();
+          fetchWiki();
+          fetchPlaces();
+          initCesium();
+        });
+
+        onUnmounted(() => {
+          if (photoInterval) clearInterval(photoInterval);
+        });
+
+        return {
+          mode,
+          pexelsPhotos,
+          currentPhotoIndex,
+          wikiData,
+          placesList,
+          itinerary,
+          loading,
+          addToItinerary
+        }
+      }
+    }).mount('#app')
+  </script>
+</body>
+</html>

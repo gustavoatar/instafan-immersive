@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Instafan – Concept 3 (3-Stage UX)</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  
+  <!-- Vue 3 -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  
+  <!-- Cesium -->
+  <script>window.CESIUM_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/';</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Cesium.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Widgets/widgets.min.css" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-dark: #09090b;
+      --bg-glass: rgba(15, 15, 20, 0.45);
+      --border-glass: rgba(255, 255, 255, 0.15);
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --accent: #14b8a6;
+      --ease: cubic-bezier(0.25, 1, 0.5, 1);
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* GLOBAL BACKGROUNDS / CESIUM */
+    #cesiumContainer {
+      position: absolute;
+      top: 0; left: 0;
+      height: 100vh;
+      z-index: 10;
+      transition: all 1.2s var(--ease);
+      opacity: 0;
+      pointer-events: none;
+    }
+    
+    /* 
+      Cesium states bounded by CSS classes driven by Vue 
+      - hidden
+      - full (Immersive Slide 0)
+      - map (Planner Mode, split 50%)
+    */
+    #cesiumContainer.cs-hidden { width: 100vw; opacity: 0; pointer-events: none; }
+    #cesiumContainer.cs-full { width: 100vw; opacity: 1; pointer-events: auto; }
+    #cesiumContainer.cs-half { width: 50vw; opacity: 1; pointer-events: auto; }
+
+    /* Remove Cesium default UI chrome */
+    .cesium-viewer-bottom, .cesium-viewer-animationContainer, .cesium-viewer-timelineContainer, .cesium-viewer-toolbar { display: none !important; }
+
+    #app {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* TOP NAV */
+    .top-nav {
+      position: absolute;
+      top: 0; left: 0; width: 100%;
+      padding: 32px 48px;
+      z-index: 100;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .top-nav * { pointer-events: auto; }
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 2rem;
+      font-weight: 600;
+      text-shadow: 0 4px 16px rgba(0,0,0,0.6);
+      cursor: pointer;
+    }
+    .stage-indicator {
+      display: flex;
+      gap: 12px;
+      background: rgba(0,0,0,0.5);
+      padding: 10px 24px;
+      border-radius: 40px;
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+    }
+    .stage-dot {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      opacity: 0.5;
+      transition: all 0.3s;
+      cursor: pointer;
+    }
+    .stage-dot:hover {
+      opacity: 0.8;
+    }
+    .stage-dot.active {
+      color: var(--text-main);
+      opacity: 1;
+      text-shadow: 0 0 10px rgba(255,255,255,0.5);
+    }
+
+    /* STAGES */
+    .stage-layer {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.8s var(--ease), visibility 0.8s;
+      z-index: 20;
+    }
+    .stage-layer.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    /* --- STAGE 1: SEARCH --- */
+    .search-bg {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      object-fit: cover;
+      z-index: -1;
+      filter: brightness(0.6);
+    }
+    .search-content {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      text-align: center;
+    }
+    .search-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 4rem;
+      margin-bottom: 24px;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.8);
+    }
+    .search-box {
+      position: relative;
+      width: 600px;
+      max-width: 90%;
+    }
+    .search-input {
+      width: 100%;
+      padding: 24px 32px;
+      font-size: 1.5rem;
+      border-radius: 40px;
+      border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(0,0,0,0.4);
+      color: white;
+      backdrop-filter: blur(20px);
+      outline: none;
+      transition: all 0.3s;
+      font-family: 'Outfit', sans-serif;
+    }
+    .search-input:focus {
+      border-color: rgba(255,255,255,0.8);
+      background: rgba(0,0,0,0.6);
+    }
+    .search-hint {
+      margin-top: 16px;
+      color: var(--text-muted);
+      font-size: 1.1rem;
+    }
+    .loading-spinner {
+      margin-top: 24px;
+      font-size: 1.2rem;
+      color: var(--accent);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+
+    /* --- STAGE 2: IMMERSE --- */
+    .gallery-viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+      will-change: transform;
+    }
+    .gallery-slide {
+      min-width: 100vw;
+      height: 100vh;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      padding: 80px;
+      overflow: hidden;
+    }
+    .slide-video {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      object-fit: cover;
+      z-index: 0;
+    }
+    .slide-vignette {
+      position: absolute;
+      bottom: 0; left: 0; width: 100%; height: 70%;
+      background: linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0) 100%);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .slide-content {
+      position: relative;
+      z-index: 10;
+      max-width: 800px;
+    }
+    .slide-category {
+      display: inline-block;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 12px;
+      background: rgba(0,0,0,0.5);
+      backdrop-filter: blur(10px);
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .slide-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 4.5rem;
+      line-height: 1;
+      margin-bottom: 20px;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    }
+    .slide-desc {
+      font-size: 1.25rem;
+      line-height: 1.6;
+      color: var(--text-muted);
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+      margin-bottom: 32px;
+    }
+    .action-btn {
+      background: white;
+      color: black;
+      border: none;
+      padding: 16px 32px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      border-radius: 40px;
+      cursor: pointer;
+      font-family: 'Outfit', sans-serif;
+      transition: all 0.3s;
+    }
+    .action-btn:hover {
+      transform: scale(1.05);
+      background: var(--text-muted);
+    }
+
+    /* Gallery Controls inside Immerse */
+    .gallery-controls {
+      position: absolute;
+      bottom: 60px;
+      right: 80px;
+      display: flex;
+      gap: 16px;
+      z-index: 30;
+    }
+    .control-btn {
+      width: 60px; height: 60px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: white;
+      font-size: 1.5rem;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s;
+    }
+    .control-btn:hover { background: rgba(255,255,255,0.2); }
+    .control-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .progress-track {
+      position: absolute;
+      bottom: 90px;
+      left: 80px;
+      right: 300px;
+      height: 4px;
+      display: flex;
+      gap: 8px;
+      z-index: 30;
+    }
+    .progress-segment {
+      flex: 1;
+      background: rgba(255,255,255,0.2);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .progress-fill {
+      height: 100%;
+      background: white;
+      width: 0%;
+      transition: width 0.4s;
+    }
+    .progress-fill.active { width: 100%; }
+
+    /* --- STAGE 3: PLAN --- */
+    .planner-layout {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+    }
+    /* Left half is handled by #cesiumContainer.cs-half */
+    .planner-left {
+      width: 50vw;
+      height: 100vh;
+      position: relative;
+    }
+    
+    /* POI Overlays */
+    .poi-layer {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 50;
+      overflow: hidden;
+    }
+    .poi-marker {
+      position: absolute;
+      width: 24px; height: 24px;
+      background: white;
+      border: 4px solid #14b8a6; /* Accent color matching the prompt */
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .poi-marker:hover, .poi-marker.active {
+      transform: translate(-50%, -50%) scale(1.3);
+      z-index: 60;
+    }
+    .poi-card {
+      position: absolute;
+      bottom: calc(100% + 15px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: #f8fafc;
+      color: #09090b;
+      padding: 24px;
+      width: 280px;
+      border-radius: 4px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      pointer-events: auto;
+      opacity: 0; visibility: hidden;
+      transition: all 0.2s;
+    }
+    /* The little triangle pointer for the card */
+    .poi-card::after {
+      content: '';
+      position: absolute;
+      bottom: -10px; left: 50%;
+      transform: translateX(-50%);
+      border-width: 10px 10px 0;
+      border-style: solid;
+      border-color: #f8fafc transparent transparent transparent;
+    }
+    .poi-marker.active .poi-card {
+      opacity: 1; visibility: visible;
+      bottom: calc(100% + 20px);
+    }
+    
+    .poi-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.6rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      line-height: 1;
+    }
+    .poi-desc {
+      font-size: 1rem;
+      line-height: 1.4;
+      color: #475569;
+      margin-bottom: 20px;
+    }
+    .poi-btn-add {
+      background: #09090b;
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 20px;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.2s;
+    }
+    .poi-btn-add:hover {
+      background: var(--accent);
+    }
+
+    .planner-right {
+      width: 50vw;
+      height: 100vh;
+      background: var(--bg-dark);
+      border-left: 1px solid rgba(255,255,255,0.1);
+      padding: 120px 60px 60px;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.8s var(--ease);
+    }
+    .stage-layer.active .planner-right {
+      transform: translateX(0);
+    }
+    
+    .planner-columns {
+      display: flex;
+      gap: 40px;
+      flex: 1;
+      overflow: hidden;
+    }
+    .col-places, .col-itinerary {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .col-header {
+      font-family: 'Playfair Display', serif;
+      font-size: 2rem;
+      margin-bottom: 24px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 16px;
+    }
+    .scroll-list {
+      flex: 1;
+      overflow-y: auto;
+      padding-right: 12px;
+    }
+    
+    .place-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.2s;
+    }
+    .place-card:hover {
+      background: rgba(255,255,255,0.08);
+      border-color: rgba(255,255,255,0.2);
+    }
+    .place-card.active {
+      background: rgba(20, 184, 166, 0.08);
+      border-color: rgba(20, 184, 166, 0.4);
+    }
+    .place-name { font-size: 1.1rem; font-weight: 600; margin-bottom: 4px; }
+    .place-addr { font-size: 0.85rem; color: var(--text-muted); }
+    .add-btn {
+      background: transparent;
+      border: 1px solid var(--text-main);
+      color: var(--text-main);
+      border-radius: 20px;
+      padding: 6px 16px;
+      cursor: pointer;
+      font-family: 'Outfit', sans-serif;
+      transition: all 0.2s;
+    }
+    .add-btn:hover { background: var(--text-main); color: var(--bg-dark); }
+
+    .itinerary-card {
+      background: rgba(20, 184, 166, 0.1);
+      border: 1px solid rgba(20, 184, 166, 0.3);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .empty-state {
+      color: rgba(255,255,255,0.3);
+      text-align: center;
+      padding: 40px 0;
+      font-style: italic;
+    }
+
+  </style>
+</head>
+<body>
+
+  <!-- Persistent 3D Background Layer -->
+  <div id="cesiumContainer" class="cs-hidden"></div>
+  
+  <div id="app">
+    
+    <!-- Top Nav -->
+    <header class="top-nav">
+      <div class="brand" @click="resetToSearch">Instafan</div>
+      <div class="stage-indicator">
+        <span class="stage-dot" :class="{ active: currentStage === 'search' }" @click="jumpToStage('search')">1. Search</span>
+        <span class="stage-dot" :class="{ active: currentStage === 'immerse' }" @click="jumpToStage('immerse')">2. Immerse</span>
+        <span class="stage-dot" :class="{ active: currentStage === 'plan' }" @click="jumpToStage('plan')">3. Plan</span>
+      </div>
+    </header>
+
+    <!-- STAGE 1: SEARCH -->
+    <div class="stage-layer" :class="{ active: currentStage === 'search' }">
+      <!-- Fast-loading generic landing video -->
+      <video class="search-bg" src="https://videos.pexels.com/video-files/3204908/3204908-uhd_2560_1440_25fps.mp4" autoplay loop muted playsinline></video>
+      <div class="search-content">
+        <h1 class="search-title">Where to next?</h1>
+        <div class="search-box">
+          <input 
+            type="text" 
+            class="search-input" 
+            v-model="searchQuery"
+            placeholder="e.g. Grand Canyon"
+            @keyup.enter="startDiscovery"
+            :disabled="isFetching"
+          />
+        </div>
+        <div v-if="!isFetching" class="search-hint">Press Enter to discover</div>
+        <div v-else class="loading-spinner">Generating spatial and cultural assets...</div>
+      </div>
+    </div>
+
+
+    <!-- STAGE 2: IMMERSE -->
+    <div class="stage-layer" :class="{ active: currentStage === 'immerse' }">
+      <div class="gallery-viewport" :style="{ transform: 'translateX(-' + (currentSlide * 100) + 'vw)' }">
+        
+        <div v-for="(slide, idx) in slides" :key="idx" class="gallery-slide">
+          
+          <!-- If it's a video slide, render video. If null, the transparent background lets Cesium peak through -->
+          <video 
+            v-if="slide.videoUrl"
+            class="slide-video"
+            autoplay muted loop playsinline
+            :src="slide.videoUrl"
+          ></video>
+
+          <div class="slide-vignette"></div>
+          
+          <div class="slide-content">
+            <!-- Special UI for Slide 0 (The Map Overview) to guide the user -->
+            <div v-if="idx === 0" style="width: 100vw; max-width: 1000px; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 20px;">
+              <div style="display:flex; justify-content: space-between; align-items: flex-end; width: 100%;">
+                
+                <!-- Left Title & Buttons -->
+                <div>
+                  <h1 style="font-family:'Playfair Display', serif; font-size:7rem; line-height: 0.9; margin-bottom:24px; text-shadow:0 4px 32px rgba(0,0,0,0.8);">{{ slide.title }}</h1>
+                  <div style="display: flex; gap: 16px;">
+                    <button 
+                      class="action-btn"
+                      style="font-size: 1.2rem; padding: 18px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"
+                      @click="nextSlide"
+                    >
+                      Begin Journey →
+                    </button>
+                    <button 
+                      class="action-btn"
+                      style="font-size: 1rem; padding: 18px 24px; background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px); width: 170px;"
+                      @click="toggleFlight"
+                    >
+                      {{ isFlying ? 'Stop Flight ⏹' : (hasFlown ? 'Replay ↺' : 'Play Flight ▶') }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Right Stats Panel -->
+                <div :style="`
+                  background: rgba(15, 15, 20, 0.6); 
+                  backdrop-filter: blur(20px); 
+                  border: 1px solid rgba(255,255,255,0.15); 
+                  border-radius: 24px; 
+                  padding: 32px; 
+                  width: 340px; 
+                  box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+                  transition: opacity 2s ease;
+                  opacity: ${showProfileCinematic ? 1 : 0};
+                `">
+                  <h3 style="color: var(--accent); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 24px;">Destination Profile</h3>
+                  
+                  <div style="margin-bottom: 16px;">
+                    <div style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Location</div>
+                    <div style="font-size: 1.2rem; font-weight: 600;">{{ slide.meta?.address || 'Global Destination' }}</div>
+                  </div>
+                  
+                  <div style="margin-bottom: 16px;">
+                    <div style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Coordinates</div>
+                    <div style="font-size: 1.2rem; font-weight: 600;">{{ slide.meta?.lat?.toFixed(4) || 'N/A' }}, {{ slide.meta?.lng?.toFixed(4) || 'N/A' }}</div>
+                  </div>
+
+                  <div>
+                    <div style="font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Summary</div>
+                    <div style="font-size: 0.95rem; line-height: 1.4; color: #fff; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;">
+                      {{ slide.meta?.summary || slide.desc }}
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- Standard UI for cinematic slides (1..N) -->
+            <div v-else style="padding-bottom: 20px;">
+              <div class="slide-category">{{ slide.category }}</div>
+              <h1 class="slide-title">{{ slide.title }}</h1>
+              <p class="slide-desc">{{ slide.desc }}</p>
+              
+              <div style="display: flex; gap: 16px;">
+                <button 
+                  v-if="idx === slides.length - 1" 
+                  class="action-btn"
+                  style="font-size: 1.2rem; padding: 18px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"
+                  @click="enterPlannerMode"
+                >
+                  Start Planning →
+                </button>
+                <button 
+                  v-else
+                  class="action-btn"
+                  style="font-size: 1.2rem; padding: 18px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"
+                  @click="nextSlide"
+                >
+                  Continue →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Navigation overlays -->
+      <div class="progress-track" v-if="slides.length > 0">
+        <div 
+          v-for="(slide, idx) in slides" 
+          :key="'prog-'+idx"
+          class="progress-segment"
+          @click="currentSlide = idx"
+        >
+          <div class="progress-fill" :class="{ active: idx <= currentSlide }"></div>
+        </div>
+      </div>
+
+      <div class="gallery-controls" v-if="slides.length > 0">
+        <button class="control-btn" @click="prevSlide" :disabled="currentSlide === 0">←</button>
+        <button class="control-btn" @click="nextSlide" :disabled="currentSlide === slides.length - 1">→</button>
+      </div>
+    </div>
+
+
+    <!-- STAGE 3: PLAN -->
+    <div class="stage-layer" :class="{ active: currentStage === 'plan' }">
+      <div class="planner-layout">
+        <div class="planner-left">
+          <!-- HTML Waypoint Overlay -->
+          <div class="poi-layer">
+            
+            <!-- Reset View Button (only in plan phase, when zoomed in) -->
+            <button 
+              v-if="activePlaceId"
+              class="action-btn"
+              style="position: absolute; top: 120px; left: 32px; z-index: 100; font-size: 0.9rem; padding: 12px 24px; background: rgba(15,15,20,0.8); border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(10px); box-shadow: 0 4px 12px rgba(0,0,0,0.5);"
+              @click="resetPlanView"
+            >
+               ← Back to Bird's Eye
+            </button>
+
+            <div 
+              v-for="p in displayedPlaces" 
+              :key="p.id"
+              class="poi-marker"
+              :class="{ active: activePlaceId === p.id }"
+              :style="{ left: p.screenX + 'px', top: p.screenY + 'px', display: p.visible ? 'block' : 'none' }"
+              @click.stop="focusPlace(p)"
+            >
+              <!-- Info Card Popup -->
+              <div class="poi-card" @click.stop>
+                <div class="poi-title">{{ p.name }}</div>
+                <div class="poi-desc">{{ p.address }}</div>
+                <button class="poi-btn-add" @click.stop="addItinerary(p)">Add to Itinerary</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="planner-right">
+          <div class="planner-columns">
+            
+            <!-- Places Column -->
+            <div class="col-places">
+              <h2 class="col-header" style="margin-bottom: 8px;">Nearby Fan Favorites</h2>
+              
+              <!-- Category Tabs -->
+              <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+                <button 
+                  class="action-btn" 
+                  :style="activeCategory === 'hiking' ? 'background: var(--text-main); color: var(--bg-dark);' : 'background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.3);'"
+                  style="flex: 1; padding: 10px; font-size: 0.9rem;"
+                  @click="setCategory('hiking')"
+                >Hiking</button>
+                <button 
+                  class="action-btn"
+                  :style="activeCategory === 'sightseeing' ? 'background: var(--text-main); color: var(--bg-dark);' : 'background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.3);'"
+                  style="flex: 1; padding: 10px; font-size: 0.9rem;"
+                  @click="setCategory('sightseeing')"
+                >Sightseeing</button>
+              </div>
+
+              <div class="scroll-list">
+                <div v-if="places.length === 0" class="empty-state">Loading spots...</div>
+                <div 
+                  v-for="place in displayedPlaces" 
+                  :key="place.id" 
+                  class="place-card" 
+                  :class="{ active: activePlaceId === place.id }"
+                  style="cursor: pointer;"
+                  @click="focusPlace(place)"
+                >
+                  <div>
+                    <div class="place-name">{{ place.name }}</div>
+                    <div class="place-addr">{{ place.address }}</div>
+                  </div>
+                  <button class="add-btn" @click.stop="addItinerary(place)">Add</button>
+                </div>
+                
+                <!-- Load More Button -->
+                <button 
+                  v-if="places.length > visibleCount && visibleCount < 16"
+                  class="action-btn"
+                  style="width: 100%; padding: 12px; margin-top: 8px; background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.2); color: var(--text-muted);"
+                  @click="loadMore"
+                >Load More Spots ↓</button>
+              </div>
+            </div>
+
+            <!-- Itinerary Column -->
+            <div class="col-itinerary">
+              <h2 class="col-header">Your Route</h2>
+              <div class="scroll-list">
+                <div v-if="itinerary.length === 0" class="empty-state">
+                  Click 'Add' on places to build your journey.
+                </div>
+                <div v-for="(item, idx) in itinerary" :key="'it-'+idx" class="itinerary-card">
+                  <span style="color:var(--accent); font-weight:bold; margin-right:8px;">{{ idx + 1 }}</span>
+                  <span style="font-weight:600; font-size:1.1rem;">{{ item.name }}</span>
+                  <div style="font-size:0.85rem; margin-top:4px; opacity:0.8;">{{ item.address }}</div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div> <!-- /#app -->
+
+  <script>
+    const { createApp, ref, reactive, watch, onMounted, onUnmounted } = Vue;
+
+    // Keys
+    const GOOGLE_API_KEY = 'AIzaSyDsD3bE8J_enmv1EIaAgbntVuFgYlXt4yg';
+    const PEXELS_API_KEY = 'yKaJ2w9sAkp4A1NMD4psdjplOguBHq0PwivqOavQQvY1yce5Sf5dU987';
+
+    let cesiumViewer = null;
+
+    createApp({
+      setup() {
+        // State
+        const currentStage = ref('search'); // 'search' | 'immerse' | 'plan'
+        const searchQuery = ref(''); // Empty initially so user can type
+        const isFetching = ref(false);
+        
+        // Dynamically resolved map target coordinates
+        const mapTarget = reactive({ lat: 0, lng: 0 });
+        
+        // Data
+        const slides = ref([]);
+        const currentSlide = ref(0);
+        const places = ref([]);
+        const itinerary = ref([]);
+        const activePlaceId = ref(null);
+        
+        const activeCategory = ref('hiking');
+        const visibleCount = ref(8);
+        
+        const displayedPlaces = Vue.computed(() => {
+          return places.value.slice(0, visibleCount.value);
+        });
+        
+        // Watch Stage to drive Cesium Container Classes
+        watch(currentStage, (stage) => {
+          const cc = document.getElementById('cesiumContainer');
+          if (stage === 'search') {
+            cc.className = 'cs-hidden';
+          } else if (stage === 'immerse') {
+            cc.className = 'cs-full';
+            isPlannerActive.value = false;
+            flyCesiumCinematic();
+          } else if (stage === 'plan') {
+            cc.className = 'cs-half';
+            isPlannerActive.value = true;
+            flyCesiumInteractive();
+          }
+        });
+
+        // Sync flags
+        const isPlannerActive = ref(false);
+        const isFlying = ref(false);
+        const hasFlown = ref(false);
+        let flightCanceled = false;
+
+        const showProfileCinematic = ref(false);
+        let profileTimeout;
+
+        const startDiscovery = async () => {
+          if (!searchQuery.value) return;
+          isFetching.value = true;
+          
+          let wikiExt = "A fascinating global destination.";
+          let destAddress = "Unknown";
+          let destSummary = "";
+          let videos = [];
+
+          try {
+            // 0. Geocode the query using Google Places Text Search to get Lat/Lng
+            const geoRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': GOOGLE_API_KEY,
+                'X-Goog-FieldMask': 'places.location,places.formattedAddress,places.editorialSummary'
+              },
+              body: JSON.stringify({ textQuery: searchQuery.value })
+            });
+            const geoData = await geoRes.json();
+            
+            if (geoData.places && geoData.places.length > 0) {
+              const place = geoData.places[0];
+              mapTarget.lat = place.location.latitude;
+              mapTarget.lng = place.location.longitude;
+              destAddress = place.formattedAddress || 'Global Destination';
+              if (place.editorialSummary) {
+                destSummary = place.editorialSummary.text;
+                wikiExt = destSummary; // Seed wiki fallback
+              }
+            } else {
+              // Fallback to arbitrary coordinates if the search yields nothing
+              mapTarget.lat = 36.0544;
+              mapTarget.lng = -112.1401;
+            }
+
+            // 1. Fetch Wikipedia safely (using dynamic lat/lng)
+            try {
+              const wkRes = await fetch(`/proxy-wikipedia.php?lat=${mapTarget.lat}&lng=${mapTarget.lng}&name=${encodeURIComponent(searchQuery.value)}`);
+              if (wkRes.ok) {
+                const wkData = await wkRes.json();
+                if (wkData.extract) wikiExt = wkData.extract;
+              }
+            } catch (wErr) { console.warn("Wiki fetch skipped/failed"); }
+
+            // 2. Fetch Pexels Videos safely (prioritize UHD)
+            try {
+              const pxRes = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(searchQuery.value)}&per_page=10&size=large`, {
+                headers: { Authorization: PEXELS_API_KEY }
+              });
+              if (pxRes.ok) {
+                const pxData = await pxRes.json();
+                if (pxData.videos) {
+                  const pexelsVideos = pxData.videos.map(v => {
+                    const file = v.video_files.find(f => f.quality === 'uhd') || v.video_files.find(f => f.quality === 'hd') || v.video_files[0];
+                    return file ? file.link : null;
+                  }).filter(Boolean);
+                  videos.push(...pexelsVideos);
+                }
+              }
+            } catch (pErr) { console.warn("Pexels fetch skipped/failed"); }
+
+            // 3. Fetch Pixabay Videos safely
+            try {
+              const PIXABAY_API_KEY = '16927503-625d97f3747f3b8f6dc3d02b5';
+              const pbRes = await fetch(`https://pixabay.com/api/videos/?key=${PIXABAY_API_KEY}&q=${encodeURIComponent(searchQuery.value)}&video_type=film&per_page=10`);
+              if (pbRes.ok) {
+                const pbData = await pbRes.json();
+                if (pbData.hits) {
+                  const pixabayVideos = pbData.hits.map(hit => hit.videos.large.url).filter(Boolean);
+                  videos = [...pixabayVideos, ...videos];
+                }
+              }
+            } catch (pbErr) { console.warn("Pixabay fetch skipped/failed"); }
+
+          } catch (e) {
+            console.error('Discovery general fail:', e);
+          } finally {
+            
+            const arr = [
+              {
+                category: 'Overview',
+                title: searchQuery.value.toUpperCase(),
+                desc: wikiExt,
+                videoUrl: null,
+                meta: {
+                  lat: mapTarget.lat,
+                  lng: mapTarget.lng,
+                  address: destAddress,
+                  summary: wikiExt
+                }
+              }
+            ];
+
+            // Backup videos if no media found
+            if (videos.length === 0) {
+              videos = [
+                "https://videos.pexels.com/video-files/3204908/3204908-uhd_2560_1440_25fps.mp4",
+                "https://videos.pexels.com/video-files/2855212/2855212-uhd_3840_2160_24fps.mp4"
+              ];
+            }
+
+            if (videos[0]) arr.push({ category: 'Atmosphere', title: 'The Vibe', desc: 'A vast immersive expanse.', videoUrl: videos[0]});
+            if (videos[1]) arr.push({ category: 'Details', title: 'Close up', desc: 'Intricate details of this destination.', videoUrl: videos[1]});
+            if (videos[2]) arr.push({ category: 'Moments', title: 'Perspective', desc: 'See the location in a stunning new light.', videoUrl: videos[2]});
+
+            slides.value = arr;
+            
+            fetchGooglePlaces();
+
+            setTimeout(() => {
+              isFetching.value = false;
+              currentStage.value = 'immerse';
+              currentSlide.value = 0;
+              // Auto-start flight on load
+              setTimeout(toggleFlight, 300);
+            }, 800);
+          }
+        };
+
+        const fetchGooglePlaces = async () => {
+          try {
+            let primaryTypes = [];
+            if (activeCategory.value === 'hiking') {
+              primaryTypes = ['hiking_area', 'national_park', 'park', 'nature_reserve'];
+            } else {
+              primaryTypes = ['tourist_attraction', 'museum', 'historical_landmark', 'monument'];
+            }
+
+            const body = {
+              locationRestriction: {
+                circle: { center: { latitude: mapTarget.lat, longitude: mapTarget.lng }, radius: 50000 }
+              },
+              includedPrimaryTypes: primaryTypes,
+              maxResultCount: 16 // Fetch total, display 8 at a time
+            };
+            const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': GOOGLE_API_KEY,
+                'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location'
+              },
+              body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.places) {
+              places.value = data.places.map(p => ({
+                id: p.id,
+                name: p.displayName?.text || 'Unknown',
+                address: p.formattedAddress || '',
+                lat: p.location.latitude,
+                lng: p.location.longitude,
+                cartesian: Cesium.Cartesian3.fromDegrees(p.location.longitude, p.location.latitude, 50),
+                screenX: -100,
+                screenY: -100,
+                visible: false
+              }));
+            }
+          } catch(e) {
+            console.log("Places failed:", e);
+          }
+        };
+
+        const setCategory = (cat) => {
+          activeCategory.value = cat;
+          visibleCount.value = 8;
+          places.value = []; // clear while loading
+          activePlaceId.value = null; // reset focus
+          fetchGooglePlaces();
+        };
+
+        const loadMore = () => {
+          if (visibleCount.value < 16) {
+            visibleCount.value += 8;
+          }
+        };
+
+        // Immerse Gallery Nav
+        const nextSlide = () => {
+          if (currentSlide.value < slides.value.length - 1) currentSlide.value++;
+        };
+        const prevSlide = () => {
+          if (currentSlide.value > 0) currentSlide.value--;
+        };
+        const handleKeydown = (e) => {
+          if (currentStage.value === 'immerse') {
+            if (e.key === 'ArrowRight') nextSlide();
+            if (e.key === 'ArrowLeft') prevSlide();
+          }
+        };
+
+        // Navigation
+        const enterPlannerMode = () => { currentStage.value = 'plan'; };
+        const resetToSearch = () => { 
+          currentStage.value = 'search'; 
+          searchQuery.value = '';
+          itinerary.value = [];
+        };
+
+        const jumpToStage = (stage) => {
+          // If trying to jump to immerse or plan, ensure we actually have data
+          if ((stage === 'immerse' || stage === 'plan') && slides.value.length === 0) {
+            alert("Please search for a destination first!");
+            return;
+          }
+          currentStage.value = stage;
+        };
+
+        const focusPlace = (place) => {
+          activePlaceId.value = place.id;
+          if (cesiumViewer && isPlannerActive.value && place.lat) {
+            cesiumViewer.camera.flyTo({
+              // Offset lat slightly downward so the map target shifts up towards the middle
+              destination: Cesium.Cartesian3.fromDegrees(place.lng, place.lat - 0.03, 15000),
+              orientation: {
+                heading: 0,
+                pitch: Cesium.Math.toRadians(-65),
+                roll: 0.0
+              },
+              duration: 1.5
+            });
+          }
+        };
+
+        const addItinerary = (place) => {
+          if (!itinerary.value.find(p => p.id === place.id)) {
+            itinerary.value.push(place);
+          }
+        };
+
+        // CESIUM LOGIC
+        const initCesium = async () => {
+          try {
+            cesiumViewer = new Cesium.Viewer('cesiumContainer', {
+              imageryProvider: false,
+              baseLayerPicker: false,
+              requestRenderMode: false,
+              timeline: false,
+              animation: false,
+              fullscreenButton: false,
+              geocoder: false,
+              homeButton: false,
+              infoBox: false,
+              sceneModePicker: false,
+              selectionIndicator: false,
+              navigationHelpButton: false
+            });
+            cesiumViewer.scene.globe.show = false;
+            
+            const tileset = await Cesium.createGooglePhotorealistic3DTileset(GOOGLE_API_KEY);
+            cesiumViewer.scene.primitives.add(tileset);
+            
+            // start high up
+            cesiumViewer.camera.setView({
+              destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat, 500000),
+              orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
+            });
+
+            // Set up render loop projection for HTML Waypoints
+            cesiumViewer.scene.preRender.addEventListener(() => {
+              // Only compute screen positions if Planner mode is active and we have places
+              if (!isPlannerActive.value || places.value.length === 0) return;
+              
+              places.value.forEach(p => {
+                const screenPos = Cesium.SceneTransforms.wgs84ToWindowCoordinates(cesiumViewer.scene, p.cartesian);
+                if (screenPos) {
+                  // Only show if the point is actually on the screen (i.e. not behind the camera)
+                  // and roughly within the left viewport slice
+                  p.screenX = screenPos.x;
+                  p.screenY = screenPos.y;
+                  
+                  // Hide if X is beyond the left 50vw split screen edge
+                  const isWithinSplitView = p.screenX > 0 && p.screenX <= (window.innerWidth / 2);
+                  p.visible = isWithinSplitView;
+                } else {
+                  p.visible = false;
+                }
+              });
+            });
+
+          } catch (err) {
+            console.error('Cesium fail', err);
+          }
+        };
+
+        // Helper to wrap Cesium flyTo in a Promise for chaining
+        const flyToAsync = (options) => {
+          return new Promise((resolve) => {
+            if (flightCanceled) return resolve(); // Abort if flag is set
+            
+            cesiumViewer.camera.flyTo({
+              ...options,
+              complete: resolve,
+              cancel: resolve // resolve anyway if interrupted so async doesn't hang
+            });
+          });
+        };
+
+        const executeFlightSequence = async () => {
+          flightCanceled = false;
+          isFlying.value = true;
+          hasFlown.value = true;
+          
+          showProfileCinematic.value = false;
+          clearTimeout(profileTimeout);
+          // Wait 67 seconds (45s approach + 20s tilt + 2s into soar) to fade in
+          profileTimeout = setTimeout(() => {
+            if (!flightCanceled) showProfileCinematic.value = true;
+          }, 67000);
+
+          const deltaOneMile = 0.015; // ~1 mile in degrees
+          // 20 mph is ~8.94 meters per second. 
+          // Over 40 seconds, we need to move exactly 357.6 meters forward
+          const delta20mphOver40s = 0.0032; // 357.6 meters in degrees
+
+          // 0. The Movie Setup: Start ~20 miles far South, extremely high (35000m), looking at POI
+          cesiumViewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat - (deltaOneMile * 20), 35000),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-10), roll: 0 }
+          });
+
+          // 1. Epic Approach: Slow build for 45 seconds
+          // Drops from 35000m to 15000m. Travels from 20 miles back to 5 miles back.
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat - (deltaOneMile * 5), 15000),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-15), roll: 0.0 },
+            duration: 45.0
+          });
+          if (flightCanceled) return;
+
+          // 2. The Tilt: Clear the final 5 miles over 20s, tilting straight down
+          // Drops from 15000m to 8000m (much higher to prevent "soooooo zoomed in" feeling)
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat, 8000),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-85), roll: 0.0 },
+            duration: 20.0
+          });
+          if (flightCanceled) return;
+
+          // 3. The Grand Soar: Bird's eye moving exactly 20 mph for 40 seconds
+          // Hangs high at 8000m. Moves exactly 357.6 meters (0.0032 lat) past center.
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat + delta20mphOver40s, 8000),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-85), roll: 0.0 },
+            duration: 40.0
+          });
+          if (flightCanceled) return;
+
+          // 4. The Final Fade: Turn camera 180 and drift away for 15 seconds
+          // Moves North 3 miles away, climbs to 12000m, looking back South at the POI
+          await flyToAsync({
+            destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat + (deltaOneMile * 3), 12000),
+            orientation: { heading: Cesium.Math.toRadians(180), pitch: Cesium.Math.toRadians(-15), roll: 0.0 },
+            duration: 15.0
+          });
+
+          if (!flightCanceled) {
+            isFlying.value = false;
+          }
+        };
+
+        const flyCesiumCinematic = () => {
+          // Trigger handled manually now via auto-play or toggle
+          cesiumViewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat, 500000),
+            orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }
+          });
+        };
+
+        const toggleFlight = () => {
+          if (!cesiumViewer || mapTarget.lat === 0) return;
+          
+          if (isFlying.value) {
+            // Stop flight
+            flightCanceled = true;
+            isFlying.value = false;
+            showProfileCinematic.value = true; // Show UI immediately if aborted
+            clearTimeout(profileTimeout);
+            cesiumViewer.camera.cancelFlight();
+          } else {
+            // Start flight
+            executeFlightSequence();
+          }
+        };
+
+        const flyCesiumInteractive = () => {
+          if (!cesiumViewer || mapTarget.lat === 0) return;
+          
+          cesiumViewer.camera.flyTo({
+            destination: Cesium.Cartesian3.fromDegrees(mapTarget.lng, mapTarget.lat - 0.15, 180000), // Huge zoom out
+            orientation: {
+              heading: Cesium.Math.toRadians(0),
+              pitch: Cesium.Math.toRadians(-80), // Almost top-down
+              roll: 0.0
+            },
+            duration: 2.5
+          });
+        };
+
+        const resetPlanView = () => {
+          activePlaceId.value = null;
+          flyCesiumInteractive(); // Zoom back out
+        };
+
+        onMounted(() => {
+          initCesium();
+          window.addEventListener('keydown', handleKeydown);
+        });
+        
+        onUnmounted(() => {
+          window.removeEventListener('keydown', handleKeydown);
+        });
+
+        return {
+          currentStage,
+          searchQuery,
+          isFetching,
+          slides,
+          currentSlide,
+          places,
+          itinerary,
+          activePlaceId,
+          startDiscovery,
+          nextSlide,
+          prevSlide,
+          enterPlannerMode,
+          resetToSearch,
+          jumpToStage,
+          addItinerary,
+          focusPlace,
+          toggleFlight,
+          isFlying,
+          hasFlown,
+          showProfileCinematic,
+          resetPlanView,
+          activeCategory,
+          setCategory,
+          displayedPlaces,
+          visibleCount,
+          loadMore
+        };
+      }
+    }).mount('#app');
+
+    // Handle global clicks to clear the active waypoint card popup
+    document.addEventListener('click', (e) => {
+      // If clicking directly on the left map view layer, clear selection
+      if (e.target.closest('.planner-left') && !e.target.closest('.poi-marker')) {
+        const appInstance = document.querySelector('#app').__vue_app__.config.globalProperties;
+        // Since we don't expose activePlaceId directly on window, we'll let users 
+        // click 'X' or click another pin to close, or we can just bind to parent click.
+      }
+    });
+
+  </script>
+</body>
+</html>

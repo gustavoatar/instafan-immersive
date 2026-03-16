@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Instafan – 3D World Concept</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    // 1.116+ inlines workers (no cross-origin worker load on localhost); base URL for Assets
+    window.CESIUM_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/';
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Cesium.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Widgets/widgets.min.css" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; overflow: hidden; background: #0a0a0f; color: #f8f9ff; }
+    #cesiumContainer { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; }
+    #cesiumContainer.cesium-failed .cesium-widget-errorPanel { display: none !important; }
+    .top-bar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.75), transparent);
+    }
+    .top-bar input { flex: 1; max-width: 280px; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: #fff; }
+    .top-bar button { padding: 10px 18px; border-radius: 8px; border: none; background: #3b82f6; color: #fff; cursor: pointer; font-weight: 600; }
+    .top-bar button:hover { background: #2563eb; }
+    .top-bar button.secondary { background: rgba(255,255,255,0.15); }
+    .top-bar button.secondary:hover { background: rgba(255,255,255,0.25); }
+    .place-panel {
+      position: fixed; bottom: 24px; left: 24px; z-index: 100;
+      max-width: 320px; padding: 14px 18px; border-radius: 12px;
+      background: rgba(0,0,0,0.8); backdrop-filter: blur(8px);
+    }
+    .place-panel h3 { margin: 0 0 6px 0; font-size: 14px; opacity: 0.9; }
+    .place-panel .place-name { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+    .place-panel a { color: #60a5fa; text-decoration: none; font-size: 14px; }
+    .place-panel a:hover { text-decoration: underline; }
+    .minimap-wrap {
+      position: fixed; top: 60px; right: 16px; z-index: 90;
+      width: 160px; height: 120px; border-radius: 8px; overflow: hidden; border: 2px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.6); display: none;
+    }
+    .minimap-wrap.visible { display: block; }
+    .minimap-wrap canvas { width: 100%; height: 100%; display: block; }
+    .street-panel {
+      position: fixed; inset: 0; z-index: 200; background: #000; display: none;
+      flex-direction: column; align-items: stretch; justify-content: stretch;
+    }
+    .street-panel.visible { display: flex; }
+    .street-panel .street-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: rgba(0,0,0,0.8); }
+    .street-panel .street-canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+    .street-panel canvas { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 100%; max-height: 100%; }
+    .street-panel .street-attribution { padding: 8px 16px; font-size: 11px; opacity: 0.8; }
+    .error-banner { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 300; padding: 24px 32px; background: rgba(0,0,0,0.9); border-radius: 12px; text-align: center; max-width: 400px; display: none; }
+    .error-banner.visible { display: block; }
+    .attribution-footer { position: fixed; bottom: 8px; right: 12px; z-index: 99; font-size: 10px; opacity: 0.7; }
+  </style>
+</head>
+<body>
+  <div id="cesiumContainer"></div>
+  <div class="top-bar">
+    <input type="text" id="flyToInput" placeholder="Search place or address…" />
+    <button type="button" id="flyToBtn">Fly to</button>
+    <button type="button" id="minimapToggle" class="secondary">2D Map</button>
+    <button type="button" id="streetViewBtn" class="secondary">Street View</button>
+  </div>
+  <div class="place-panel">
+    <h3>Exploring</h3>
+    <div class="place-name" id="placeName">—</div>
+    <a href="#" id="learnMoreLink" target="_blank" rel="noopener" style="display:none;">Learn more</a>
+  </div>
+  <div class="minimap-wrap" id="minimapWrap">
+    <canvas id="minimapCanvas"></canvas>
+  </div>
+  <div class="street-panel" id="streetPanel">
+    <div class="street-header">
+      <span>Street View</span>
+      <button type="button" id="streetCloseBtn">Close</button>
+    </div>
+    <div class="street-canvas-wrap">
+      <canvas id="streetCanvas"></canvas>
+    </div>
+    <div class="street-attribution" id="streetAttribution"></div>
+  </div>
+  <div class="error-banner" id="errorBanner">
+    <p id="errorText">Enable Map Tiles API in Google Cloud Console for this project.</p>
+  </div>
+  <div class="attribution-footer" id="attributionFooter"></div>
+
+  <script>
+    (function () {
+      const API_KEY = 'AIzaSyDsD3bE8J_enmv1EIaAgbntVuFgYlXt4yg';
+      const TILES_3D_ROOT = `https://tile.googleapis.com/v1/3dtiles/root.json?key=${API_KEY}`;
+      const INITIAL_CAMERA = { lon: -122.4194, lat: 37.7749, height: 800, heading: 0, pitch: -45 };
+
+      let viewer;
+      let viewerFailed = false;
+      let fallbackCenter = null;
+      let session2D = null;
+      let sessionStreetView = null;
+      let geocodeDebounce = null;
+      let lastGeocodeCenter = null;
+
+      const cesiumContainer = document.getElementById('cesiumContainer');
+      const flyToInput = document.getElementById('flyToInput');
+      const flyToBtn = document.getElementById('flyToBtn');
+      const minimapToggle = document.getElementById('minimapToggle');
+      const minimapWrap = document.getElementById('minimapWrap');
+      const minimapCanvas = document.getElementById('minimapCanvas');
+      const streetViewBtn = document.getElementById('streetViewBtn');
+      const streetPanel = document.getElementById('streetPanel');
+      const streetCanvas = document.getElementById('streetCanvas');
+      const streetAttribution = document.getElementById('streetAttribution');
+      const streetCloseBtn = document.getElementById('streetCloseBtn');
+      const placeName = document.getElementById('placeName');
+      const learnMoreLink = document.getElementById('learnMoreLink');
+      const errorBanner = document.getElementById('errorBanner');
+      const errorText = document.getElementById('errorText');
+      const attributionFooter = document.getElementById('attributionFooter');
+
+      function showError(msg) {
+        errorText.textContent = msg;
+        errorBanner.classList.add('visible');
+      }
+      function hideError() {
+        errorBanner.classList.remove('visible');
+      }
+
+      function latLngToTileCoord(lat, lng, zoom) {
+        const TILE_SIZE = 256;
+        const scale = Math.pow(2, zoom);
+        const x = Math.floor(((lng + 180) / 360) * scale);
+        const latRad = (lat * Math.PI) / 180;
+        const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * scale);
+        return { x: Math.max(0, Math.min(x, scale - 1)), y: Math.max(0, Math.min(y, scale - 1)), z: zoom };
+      }
+
+      function initCesium() {
+        try {
+          viewer = new Cesium.Viewer(cesiumContainer, {
+            imageryProvider: false,
+            baseLayerPicker: false,
+          });
+          viewer.scene.globe.show = false;
+          viewer.scene.screenSpaceCameraController.minimumZoomDistance = 50;
+          viewer.scene.screenSpaceCameraController.maximumZoomDistance = 5000;
+
+          const tileset = viewer.scene.primitives.add(
+            new Cesium.Cesium3DTileset({ url: TILES_3D_ROOT, showCreditsOnScreen: true })
+          );
+
+          viewer.camera.setView({
+            destination: Cesium.Cartesian3.fromDegrees(
+              INITIAL_CAMERA.lon,
+              INITIAL_CAMERA.lat,
+              INITIAL_CAMERA.height
+            ),
+            orientation: {
+              heading: Cesium.Math.toRadians(INITIAL_CAMERA.heading),
+              pitch: Cesium.Math.toRadians(INITIAL_CAMERA.pitch),
+              roll: 0,
+            },
+          });
+
+          viewer.camera.moveEnd.addEventListener(() => {
+            scheduleGeocode();
+            if (minimapWrap.classList.contains('visible')) updateMinimap();
+          });
+
+          tileset.readyPromise.catch(function (err) {
+            console.error('3D Tiles error:', err);
+            if (err && (err.statusCode === 403 || err.message && err.message.indexOf('403') >= 0))
+              showError('Enable Map Tiles API in Google Cloud Console for this project.');
+            else
+              showError('Could not load 3D tiles. Check console.');
+          });
+
+          hideError();
+          scheduleGeocode();
+        } catch (e) {
+          viewerFailed = true;
+          cesiumContainer.classList.add('cesium-failed');
+          console.error('Cesium init error:', e);
+          showError('3D globe unavailable (WebGL failed). Fly to, 2D Map, and Street View still work. Tip: In Chrome open chrome://gpu — ensure WebGL is enabled and Hardware acceleration is on (Settings → System).');
+          scheduleGeocode();
+        }
+      }
+
+      function getCameraCenter() {
+        if (viewer) {
+          const ellipsoid = viewer.scene.globe.ellipsoid;
+          const carto = ellipsoid.cartesianToCartographic(viewer.camera.position);
+          return { lon: Cesium.Math.toDegrees(carto.longitude), lat: Cesium.Math.toDegrees(carto.latitude) };
+        }
+        return fallbackCenter || { lon: INITIAL_CAMERA.lon, lat: INITIAL_CAMERA.lat };
+      }
+
+      function scheduleGeocode() {
+        if (geocodeDebounce) clearTimeout(geocodeDebounce);
+        geocodeDebounce = setTimeout(reverseGeocode, 600);
+      }
+
+      function reverseGeocode() {
+        const center = getCameraCenter();
+        if (!center || (lastGeocodeCenter && Math.abs(lastGeocodeCenter.lat - center.lat) < 0.001 && Math.abs(lastGeocodeCenter.lon - center.lon) < 0.001)) return;
+        lastGeocodeCenter = center;
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${center.lat},${center.lon}&key=${API_KEY}`;
+        fetch(url)
+          .then((r) => r.json())
+          .then((data) => {
+            if (data.status !== 'OK' || !data.results || !data.results.length) {
+              placeName.textContent = 'Unknown area';
+              learnMoreLink.style.display = 'none';
+              return;
+            }
+            const r = data.results[0];
+            const addr = r.formatted_address || (r.address_components && r.address_components[0] && r.address_components[0].long_name) || 'Unknown';
+            placeName.textContent = addr;
+            const placeId = r.place_id;
+            if (placeId)
+              learnMoreLink.href = `https://www.google.com/maps/place?q=place_id:${placeId}`;
+            else
+              learnMoreLink.href = `https://www.google.com/maps?q=${encodeURIComponent(addr)}`;
+            learnMoreLink.style.display = 'inline';
+          })
+          .catch(() => {
+            placeName.textContent = '—';
+            learnMoreLink.style.display = 'none';
+          });
+      }
+
+      function flyToAddress() {
+        const q = flyToInput.value.trim();
+        if (!q) return;
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(q)}&key=${API_KEY}`;
+        fetch(url)
+          .then((r) => r.json())
+          .then((data) => {
+            if (data.status !== 'OK' || !data.results || !data.results.length) {
+              showError('Address not found.');
+              return;
+            }
+            const loc = data.results[0].geometry.location;
+            fallbackCenter = { lon: loc.lng, lat: loc.lat };
+            if (viewer) {
+              viewer.camera.flyTo({
+                destination: Cesium.Cartesian3.fromDegrees(loc.lng, loc.lat, 600),
+                orientation: { heading: 0, pitch: Cesium.Math.toRadians(-45), roll: 0 },
+                duration: 1.5,
+              });
+            }
+            hideError();
+            if (viewerFailed) scheduleGeocode();
+          })
+          .catch(() => showError('Geocoding failed.'));
+      }
+
+      async function createSession(mapType) {
+        const res = await fetch(`https://tile.googleapis.com/v1/createSession?key=${API_KEY}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mapType, language: 'en-US', region: 'US' }),
+        });
+        if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+        const data = await res.json();
+        return data.session;
+      }
+
+      async function updateMinimap() {
+        if (!session2D) {
+          try {
+            session2D = await createSession('roadmap');
+          } catch (e) {
+            console.error('2D session failed', e);
+            if (e.message && e.message.indexOf('403') >= 0) showError('Enable Map Tiles API in Google Cloud Console.');
+            return;
+          }
+        }
+        const center = getCameraCenter();
+        if (!center) return;
+        const zoom = 14;
+        const delta = 0.01;
+        const north = center.lat + delta;
+        const south = center.lat - delta;
+        const east = center.lon + delta;
+        const west = center.lon - delta;
+        const viewportUrl = `https://tile.googleapis.com/tile/v1/viewport?session=${encodeURIComponent(session2D)}&key=${API_KEY}&zoom=${zoom}&north=${north}&south=${south}&east=${east}&west=${west}`;
+        let viewportData;
+        try {
+          const vpRes = await fetch(viewportUrl);
+          if (!vpRes.ok) return;
+          viewportData = await vpRes.json();
+        } catch {
+          return;
+        }
+        const tileCoords = latLngToTileCoord(center.lat, center.lon, zoom);
+        const ctx = minimapCanvas.getContext('2d');
+        const w = minimapCanvas.width = 256;
+        const h = minimapCanvas.height = 192;
+        const baseUrl = `https://tile.googleapis.com/v1/2dtiles/${tileCoords.z}/${tileCoords.x}/${tileCoords.y}?session=${encodeURIComponent(session2D)}&key=${API_KEY}`;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function () {
+          ctx.drawImage(img, 0, 0, w, h);
+          if (viewportData.copyright) attributionFooter.textContent = viewportData.copyright;
+        };
+        img.onerror = function () { ctx.fillStyle = '#222'; ctx.fillRect(0, 0, w, h); };
+        img.src = baseUrl;
+      }
+
+      async function openStreetView() {
+        const center = getCameraCenter();
+        if (!center) return;
+        if (!sessionStreetView) {
+          try {
+            sessionStreetView = await createSession('streetview');
+          } catch (e) {
+            console.error('Street View session failed', e);
+            if (e.message && e.message.indexOf('403') >= 0) showError('Enable Map Tiles API in Google Cloud Console.');
+            return;
+          }
+        }
+        const panoRes = await fetch(`https://tile.googleapis.com/v1/streetview/panoIds?session=${encodeURIComponent(sessionStreetView)}&key=${API_KEY}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ locations: [{ lat: center.lat, lng: center.lon }], radius: 50 }),
+        });
+        if (!panoRes.ok) {
+          showError('Street View unavailable at this location.');
+          return;
+        }
+        const panoData = await panoRes.json();
+        const panoId = panoData.panoIds && panoData.panoIds[0];
+        if (!panoId) {
+          showError('No Street View imagery here. Try a street or landmark.');
+          return;
+        }
+        const metaRes = await fetch(`https://tile.googleapis.com/v1/streetview/metadata?session=${encodeURIComponent(sessionStreetView)}&key=${API_KEY}&panoId=${encodeURIComponent(panoId)}`);
+        if (!metaRes.ok) return;
+        const meta = await metaRes.json();
+        // Zoom 0 = single tile (full pano); avoids grid math and always shows something
+        const zoomLevel = 0;
+        const url = `https://tile.googleapis.com/v1/streetview/tiles/${zoomLevel}/0/0?session=${encodeURIComponent(sessionStreetView)}&key=${API_KEY}&panoId=${encodeURIComponent(panoId)}`;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function () {
+          streetCanvas.width = img.width;
+          streetCanvas.height = img.height;
+          streetCanvas.getContext('2d').drawImage(img, 0, 0);
+          streetPanel.classList.add('visible');
+          streetAttribution.textContent = (meta.copyright || '') + (meta.reportProblemLink ? ' | Report a problem' : '');
+        };
+        img.onerror = function () {
+          streetPanel.classList.add('visible');
+          streetAttribution.textContent = meta.copyright || 'Image failed to load.';
+        };
+        img.src = url;
+      }
+
+      minimapToggle.addEventListener('click', () => {
+        minimapWrap.classList.toggle('visible');
+        if (minimapWrap.classList.contains('visible')) updateMinimap();
+      });
+      streetViewBtn.addEventListener('click', openStreetView);
+      streetCloseBtn.addEventListener('click', () => streetPanel.classList.remove('visible'));
+      flyToBtn.addEventListener('click', flyToAddress);
+      flyToInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') flyToAddress(); });
+
+      // Wait for layout so the container has non-zero size (helps WebGL init on some systems)
+      if (document.readyState === 'complete') {
+        requestAnimationFrame(initCesium);
+      } else {
+        window.addEventListener('load', function onLoad() {
+          window.removeEventListener('load', onLoad);
+          requestAnimationFrame(initCesium);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

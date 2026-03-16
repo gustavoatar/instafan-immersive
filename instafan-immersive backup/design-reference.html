@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Instafan – POI content reference (design)</title>
+  <meta name="description" content="Live API examples for hooks in docs/HOOKS.md. Uses this folder's proxies." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>window.CESIUM_BASE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/';</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Cesium.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/cesium/1.116.0/Widgets/widgets.min.css" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f0f14;
+      color: #e4e4e7;
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; margin: 0 0 8px; font-weight: 600; }
+    .subtitle { color: #a1a1aa; font-size: 0.95rem; margin-bottom: 32px; }
+    .takeaways {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 40px;
+      font-size: 0.9rem;
+    }
+    .takeaways h2 { font-size: 1rem; margin: 0 0 12px; color: #fafafa; }
+    .takeaways ul { margin: 0; padding-left: 20px; }
+    .takeaways li { margin-bottom: 6px; }
+    section {
+      margin-bottom: 36px;
+      padding-bottom: 28px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    section:last-of-type { border-bottom: none; }
+    h2 { font-size: 1.15rem; margin: 0 0 6px; color: #f4f4f5; }
+    .api-use { color: #a1a1aa; font-size: 0.9rem; margin-bottom: 12px; }
+    .live-content {
+      background: #18181b;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 12px;
+      min-height: 48px;
+    }
+    .live-content.loading { color: #71717a; font-size: 0.9rem; }
+    .live-content.error { color: #f87171; font-size: 0.9rem; }
+    .live-content pre,
+    .live-content .sample {
+      background: #0f0f14;
+      border-radius: 6px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.45;
+      margin: 0 0 12px 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, monospace;
+    }
+    .live-content pre:last-child { margin-bottom: 0; }
+    .live-content .rendered {
+      margin-bottom: 12px;
+    }
+    .live-content .rendered:last-child { margin-bottom: 0; }
+    .live-content a { color: #60a5fa; }
+    .live-content .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .live-content .media-grid img,
+    .live-content .media-grid video {
+      width: 100%;
+      height: 100px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #27272a;
+    }
+    .live-content .media-card {
+      font-size: 11px;
+      color: #a1a1aa;
+      margin-top: 4px;
+    }
+    a { color: #60a5fa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .toggle-raw { font-size: 11px; color: #71717a; cursor: pointer; margin-top: 8px; }
+    .toggle-raw:hover { color: #a1a1aa; }
+    .cesium-design-viewer { width: 100%; height: 320px; border-radius: 8px; overflow: hidden; background: #0f0f14; margin-top: 8px; }
+    .cesium-design-viewer .cesium-widget-errorPanel { font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>POI content reference</h1>
+    <p class="subtitle">Example: <strong>Grand Canyon</strong> — live content from each API.</p>
+
+    <div class="takeaways">
+      <h2>Design takeaways</h2>
+      <ul>
+        <li><strong>Location & address:</strong> One-line formatted address, lat/lng, place types.</li>
+        <li><strong>Nearby:</strong> List of POI names + coordinates for “Nearby” or route nav.</li>
+        <li><strong>Copy:</strong> Short Wikipedia blurb + article URL for “About this place”.</li>
+        <li><strong>Media:</strong> Street-level images (Mapillary) and videos (Pexels + Pixabay) by keyword.</li>
+        <li><strong>Context:</strong> Combined JSON we send to Learn AI.</li>
+        <li><strong>3D Photorealistic Tiles:</strong> One endpoint (root.json); use for high-impact establishing shots of cities/landmarks. Grand Canyon demo with preset camera heights.</li>
+        <li><strong>Map Tiles API:</strong> 2D map tiles (roadmap), Street View panorama IDs + metadata + tile imagery.</li>
+        <li><strong>Place Details:</strong> Name, address, location, phone, website, opening hours, rating, reviews, photos (refs), types, business status.</li>
+      </ul>
+    </div>
+
+    <section data-api="geocode">
+      <h2>1. Google Geocoding API</h2>
+      <p class="api-use">Resolves “Grand Canyon” to address, coordinates, and place types.</p>
+      <div id="live-geocode" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="places">
+      <h2>2. Google Places (New) – searchNearby</h2>
+      <p class="api-use">Nearby tourist_attractions for the Grand Canyon area.</p>
+      <div id="live-places" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="wikipedia">
+      <h2>3. Wikipedia</h2>
+      <p class="api-use">Article title, extract, and link (Explore “About this place”).</p>
+      <div id="live-wikipedia" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="mapillary">
+      <h2>4. Mapillary</h2>
+      <p class="api-use">Street-level imagery by bounding box near Grand Canyon. <strong>Requires <code>proxy-mapillary.php</code> in this folder</strong> — see <a href="docs/HOOKS.md">HOOKS.md</a>.</p>
+      <div id="live-mapillary" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="pexels">
+      <h2>5. Pexels – video search</h2>
+      <p class="api-use">Videos for keyword “Grand Canyon” (carousel / background).</p>
+      <div id="live-pexels" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="pixabay">
+      <h2>6. Pixabay – video search</h2>
+      <p class="api-use">Videos for “Grand Canyon” (mixed with Pexels in carousel).</p>
+      <div id="live-pixabay" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="context">
+      <h2>7. Context sent to Learn AI</h2>
+      <p class="api-use">Combined JSON from geocode + nearby POIs (and optional user position).</p>
+      <div id="live-context" class="live-content loading">Waiting for geocode & places…</div>
+    </section>
+
+    <section data-api="3d-tiles">
+      <h2>8. 3D Photorealistic Tiles – Establishing shots (Grand Canyon)</h2>
+      <p class="api-use">Use 3D Photorealistic Tiles for <strong>high-impact, establishing shots of cities or landmarks</strong>. One endpoint (root.json) gives a global 3D tileset; the client requests tiles by view. Grand Canyon below shows the art of the possible.</p>
+      <div id="live-3d-tiles" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="map-tiles">
+      <h2>9. Google Map Tiles API (2D + Street View)</h2>
+      <p class="api-use">2D map tiles (roadmap) and Street View (panoIds, metadata, tile imagery) for Grand Canyon. Requires Map Tiles API enabled in Cloud Console.</p>
+      <div id="live-maptiles" class="live-content loading">Loading…</div>
+    </section>
+
+    <section data-api="place-details">
+      <h2>10. Google Place Details (Grand Canyon)</h2>
+      <p class="api-use">Full place details via Text Search → Place Details: name, address, hours, phone, website, rating, reviews, photos, types, and more.</p>
+      <div id="live-place-details" class="live-content loading">Loading…</div>
+    </section>
+
+    <p class="subtitle" style="margin-top: 24px;"><a href="index.html">← Back to Instafan app</a> · <a href="docs/HOOKS.md">HOOKS.md</a></p>
+  </div>
+
+  <script>
+    (function () {
+      const GRAND_CANYON = { name: 'Grand Canyon', lat: 36.0544, lng: -112.1401 };
+      const GOOGLE_API_KEY = 'AIzaSyDsD3bE8J_enmv1EIaAgbntVuFgYlXt4yg';
+      const PEXELS_API_KEY = 'yKaJ2w9sAkp4A1NMD4psdjplOguBHq0PwivqOavQQvY1yce5Sf5dU987';
+      const proxy = (path, params) => `${path}?${new URLSearchParams(params).toString()}`;
+
+      function el(id) { return document.getElementById(id); }
+      function set(id, html, className) {
+        const div = el(id);
+        if (!div) return;
+        div.className = 'live-content' + (className ? ' ' + className : '');
+        div.innerHTML = html;
+      }
+      function setError(id, msg) { set(id, msg, 'error'); }
+      function setLoading(id) { set(id, 'Loading…', 'loading'); }
+
+      function renderJson(obj) {
+        return '<pre class="sample">' + escapeHtml(JSON.stringify(obj, null, 2)) + '</pre>';
+      }
+      function escapeHtml(s) {
+        const d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+      }
+
+      let geocodeResult = null;
+      let placesResult = null;
+
+      // 1. Geocoding (REST)
+      fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(GRAND_CANYON.name)}&key=${GOOGLE_API_KEY}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.status !== 'OK' || !data.results || !data.results[0]) {
+            setError('live-geocode', data.error_message || data.status || 'No results');
+            return;
+          }
+          geocodeResult = data.results[0];
+          const r = geocodeResult;
+          const loc = r.geometry && r.geometry.location;
+          let html = '<div class="rendered">';
+          html += '<p><strong>' + escapeHtml(r.formatted_address) + '</strong></p>';
+          if (loc) html += '<p>Lat: ' + loc.lat + ', Lng: ' + loc.lng + '</p>';
+          if (r.types && r.types.length) html += '<p>Types: ' + escapeHtml(r.types.join(', ')) + '</p>';
+          html += '</div>' + renderJson({ formatted_address: r.formatted_address, geometry: r.geometry, types: r.types, address_components: r.address_components });
+          set('live-geocode', html);
+          tryBuildContext();
+        })
+        .catch((err) => setError('live-geocode', 'Failed: ' + err.message));
+
+      // 2. Places searchNearby (Places API New REST)
+      const placesBody = {
+        locationRestriction: {
+          circle: { center: { latitude: GRAND_CANYON.lat, longitude: GRAND_CANYON.lng }, radius: 50000 }
+        },
+        includedPrimaryTypes: ['tourist_attraction'],
+        maxResultCount: 12
+      };
+      fetch('https://places.googleapis.com/v1/places:searchNearby', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': GOOGLE_API_KEY,
+          'X-Goog-FieldMask': 'places.displayName,places.location'
+        },
+        body: JSON.stringify(placesBody)
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.error) {
+            setError('live-places', data.error.message || 'Places API error');
+            return;
+          }
+          const places = data.places || [];
+          placesResult = places;
+          let html = '<div class="rendered"><ul style="margin:0;padding-left:20px;">';
+          places.slice(0, 8).forEach((p) => {
+            const name = p.displayName && (p.displayName.text || p.displayName);
+            const loc = p.location;
+            html += '<li>' + escapeHtml(name || 'Unnamed') + (loc ? ' — ' + loc.latitude + ', ' + loc.longitude : '') + '</li>';
+          });
+          html += '</ul></div>' + renderJson(data);
+          set('live-places', html);
+          tryBuildContext();
+        })
+        .catch((err) => setError('live-places', 'Failed: ' + err.message));
+
+      function tryBuildContext() {
+        if (!geocodeResult || !placesResult) return;
+        const r = geocodeResult;
+        const loc = r.geometry && r.geometry.location;
+        const getComp = (types) => {
+          const comp = (r.address_components || []).find((c) => types.every((t) => c.types.includes(t)));
+          return comp ? comp.long_name : null;
+        };
+        const city = getComp(['locality', 'political']) || getComp(['administrative_area_level_1', 'political']);
+        const country = getComp(['country', 'political']);
+        const nearby = (placesResult || []).slice(0, 5).map((p) => p.displayName && (p.displayName.text || p.displayName)).filter(Boolean);
+        const context = {
+          original_search_term: GRAND_CANYON.name,
+          landmark_name: r.formatted_address,
+          city_region: city,
+          country: country,
+          lat: loc ? loc.lat : null,
+          lng: loc ? loc.lng : null,
+          user_lat: null,
+          user_lng: null,
+          distance_km: null,
+          driving_minutes: null,
+          place_types: r.types || null,
+          hours: null,
+          nearby_highlights: nearby
+        };
+        set('live-context', renderJson(context));
+      }
+
+      // 3. Wikipedia
+      fetch(proxy('proxy-wikipedia.php', { lat: GRAND_CANYON.lat, lng: GRAND_CANYON.lng, name: GRAND_CANYON.name }))
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.empty || data.error) {
+            set('live-wikipedia', '<div class="rendered">No article found.</div>');
+            return;
+          }
+          let html = '<div class="rendered">';
+          html += '<p><strong>' + escapeHtml(data.title) + '</strong></p>';
+          html += '<p>' + escapeHtml(data.extract) + '</p>';
+          html += '<p><a href="' + escapeHtml(data.url) + '" target="_blank" rel="noopener">Read on Wikipedia</a></p>';
+          html += '</div>' + renderJson(data);
+          set('live-wikipedia', html);
+        })
+        .catch((err) => setError('live-wikipedia', 'Failed: ' + err.message));
+
+      // 4. Mapillary
+      fetch(proxy('proxy-mapillary.php', { lat: GRAND_CANYON.lat, lng: GRAND_CANYON.lng }))
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.error) {
+            setError('live-mapillary', data.error);
+            return;
+          }
+          const list = data.data || [];
+          if (!list.length) {
+            set('live-mapillary', '<div class="rendered">No imagery in this area.</div>' + renderJson(data));
+            return;
+          }
+          let html = '<div class="rendered"><div class="media-grid">';
+          list.slice(0, 6).forEach((img) => {
+            const url = img.thumb_1024_url || img.thumb_256_url || img.thumb_original_url;
+            const label = (img.is_pano ? '360° ' : '') + (img.captured_at ? img.captured_at.slice(0, 10) : '');
+            html += '<div><img src="' + escapeHtml(url) + '" alt=""/><div class="media-card">' + escapeHtml(label) + '</div></div>';
+          });
+          html += '</div></div>' + renderJson(data);
+          set('live-mapillary', html);
+        })
+        .catch((err) => setError('live-mapillary', 'Failed: ' + err.message));
+
+      // 5. Pexels
+      fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(GRAND_CANYON.name)}&per_page=5`, {
+        headers: { Authorization: PEXELS_API_KEY }
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          const videos = data.videos || [];
+          if (!videos.length) {
+            set('live-pexels', '<div class="rendered">No videos found.</div>' + renderJson(data));
+            return;
+          }
+          let html = '<div class="rendered"><div class="media-grid">';
+          videos.forEach((v) => {
+            const file = (v.video_files || []).find((f) => f.quality === 'sd' && f.width >= 640) || (v.video_files || [])[0];
+            const url = file && file.link;
+            if (!url) return;
+            html += '<div><video src="' + escapeHtml(url) + '" muted loop playsinline width="160" height="90"></video><div class="media-card">' + (v.duration ? v.duration + 's' : '') + '</div></div>';
+          });
+          html += '</div></div>' + renderJson({ videos: videos.map((v) => ({ id: v.id, duration: v.duration, video_files: (v.video_files || []).slice(0, 2) })) });
+          set('live-pexels', html);
+        })
+        .catch((err) => setError('live-pexels', 'Failed: ' + err.message));
+
+      // 6. Pixabay
+      fetch(proxy('proxy-pixabay.php', { type: 'videos', q: GRAND_CANYON.name, per_page: 5 }))
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.error) {
+            setError('live-pixabay', data.error);
+            return;
+          }
+          const hits = data.hits || [];
+          if (!hits.length) {
+            set('live-pixabay', '<div class="rendered">No videos found.</div>' + renderJson(data));
+            return;
+          }
+          let html = '<div class="rendered"><div class="media-grid">';
+          hits.forEach((v) => {
+            const vid = v.videos;
+            const url = (vid && (vid.medium || vid.small || vid.tiny)) && (vid.medium?.url || vid.small?.url || vid.tiny?.url);
+            if (!url) return;
+            html += '<div><video src="' + escapeHtml(url) + '" muted loop playsinline width="160" height="90"></video><div class="media-card">Pixabay</div></div>';
+          });
+          html += '</div></div>' + renderJson(data);
+          set('live-pixabay', html);
+        })
+        .catch((err) => setError('live-pixabay', 'Failed: ' + err.message));
+
+      // 8. 3D Photorealistic Tiles – What you have available (Grand Canyon establishing shots)
+      var cesiumDesignViewer = null;
+      (async function fetch3dTilesShowcase() {
+        const key = GOOGLE_API_KEY;
+        const div = el('live-3d-tiles');
+        if (!div) return;
+        const root3dUrl = 'https://tile.googleapis.com/v1/3dtiles/root.json?key=' + encodeURIComponent(key);
+        try {
+          const root3dRes = await fetch(root3dUrl);
+          const root3dData = root3dRes.ok ? await root3dRes.json() : null;
+          var html = '';
+          html += '<div class="rendered">';
+          html += '<p><strong>Single endpoint (no session):</strong> <code>GET ' + escapeHtml(root3dUrl.replace(key, 'API_KEY')) + '</code></p>';
+          html += '<p>Returns a <strong>3D Tileset manifest</strong> (Cesium 3D Tiles): root tile with bounding volume and geometric error; child tiles are requested on demand based on camera view. Use for cinematic, establishing shots of any city or landmark where coverage exists.</p>';
+          html += '<p><strong>What you get:</strong> <code>asset</code>, <code>root</code> (boundingVolume, geometricError, content.url, children), plus optional <code>extras</code>. Tiles stream by view frustum.</p>';
+          html += '</div>';
+          if (root3dData) {
+            html += '<h3 style="font-size:1rem;margin:12px 0 6px;">root.json (sample)</h3>';
+            html += '<pre class="sample">' + escapeHtml(JSON.stringify(root3dData, null, 2).slice(0, 2800)) + (JSON.stringify(root3dData).length > 2800 ? '\n… (truncated)' : '') + '</pre>';
+            html += '<h3 style="font-size:1rem;margin:12px 0 6px;">Live 3D – Grand Canyon</h3>';
+            html += '<p class="rendered">Establishing shot presets (fly camera to different heights):</p>';
+            html += '<div style="margin-bottom:10px;"><button type="button" id="preset-wide" style="margin-right:8px;padding:8px 12px;border-radius:6px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.1);color:#e4e4e7;cursor:pointer;">Wide (15 km)</button>';
+            html += '<button type="button" id="preset-medium" style="margin-right:8px;padding:8px 12px;border-radius:6px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.1);color:#e4e4e7;cursor:pointer;">Medium (4 km)</button>';
+            html += '<button type="button" id="preset-close" style="padding:8px 12px;border-radius:6px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.1);color:#e4e4e7;cursor:pointer;">Close (1 km)</button></div>';
+            html += '<div id="cesium-design-container" class="cesium-design-viewer"></div>';
+          } else {
+            html += '<div class="rendered">3D root failed. Enable Map Tiles API in Google Cloud Console.</div>';
+          }
+          set('live-3d-tiles', html);
+
+          if (root3dData && typeof Cesium !== 'undefined') {
+            var container = el('cesium-design-container');
+            if (container) {
+              try {
+                cesiumDesignViewer = new Cesium.Viewer(container, { imageryProvider: false, baseLayerPicker: false });
+                cesiumDesignViewer.scene.globe.show = false;
+                cesiumDesignViewer.scene.primitives.add(new Cesium.Cesium3DTileset({ url: root3dUrl, showCreditsOnScreen: true }));
+                var gc = GRAND_CANYON;
+                cesiumDesignViewer.camera.setView({
+                  destination: Cesium.Cartesian3.fromDegrees(gc.lng, gc.lat, 8000),
+                  orientation: { heading: 0, pitch: Cesium.Math.toRadians(-45), roll: 0 },
+                });
+                function flyTo(height) {
+                  if (!cesiumDesignViewer) return;
+                  cesiumDesignViewer.camera.flyTo({
+                    destination: Cesium.Cartesian3.fromDegrees(gc.lng, gc.lat, height),
+                    orientation: { heading: 0, pitch: Cesium.Math.toRadians(-45), roll: 0 },
+                    duration: 1.2,
+                  });
+                }
+                el('preset-wide') && el('preset-wide').addEventListener('click', function () { flyTo(15000); });
+                el('preset-medium') && el('preset-medium').addEventListener('click', function () { flyTo(4000); });
+                el('preset-close') && el('preset-close').addEventListener('click', function () { flyTo(1000); });
+              } catch (e) {
+                container.innerHTML = '<p style="padding:12px;color:#f87171;">3D viewer failed: ' + escapeHtml(e.message || String(e)) + '. WebGL may be unavailable.</p>';
+              }
+            }
+          }
+        } catch (err) {
+          setError('live-3d-tiles', 'Failed: ' + err.message);
+        }
+      })();
+
+      // 9. Google Place Details (Text Search → Place Details)
+      (async function fetchPlaceDetails() {
+        const key = GOOGLE_API_KEY;
+        const div = el('live-place-details');
+        if (!div) return;
+        try {
+          const searchRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': key,
+              'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location',
+            },
+            body: JSON.stringify({ textQuery: 'Grand Canyon' }),
+          });
+          const searchData = await searchRes.json();
+          const places = searchData.places || [];
+          const first = places[0];
+          if (!first || !first.id) {
+            set('live-place-details', '<div class="rendered">No place found for "Grand Canyon".</div>' + renderJson(searchData));
+            return;
+          }
+          const placeId = first.id.replace(/^places\//, '');
+          const detailsRes = await fetch('https://places.googleapis.com/v1/places/' + encodeURIComponent(placeId), {
+            headers: {
+              'X-Goog-Api-Key': key,
+              'X-Goog-FieldMask': [
+                'id', 'displayName', 'formattedAddress', 'shortFormattedAddress', 'location',
+                'internationalPhoneNumber', 'nationalPhoneNumber', 'websiteUri', 'googleMapsUri',
+                'regularOpeningHours', 'currentOpeningHours', 'utcOffsetMinutes',
+                'rating', 'userRatingCount', 'reviews', 'photos', 'types', 'addressComponents',
+                'businessStatus', 'priceLevel', 'adrFormatAddress',
+              ].join(','),
+            },
+          });
+          const details = detailsRes.ok ? await detailsRes.json() : null;
+          if (!details) {
+            setError('live-place-details', 'Place details request failed: ' + detailsRes.status);
+            return;
+          }
+          const name = details.displayName && (details.displayName.text || details.displayName);
+          let html = '<div class="rendered">';
+          html += '<p><strong>' + escapeHtml(name || '—') + '</strong></p>';
+          if (details.formattedAddress) html += '<p>' + escapeHtml(details.formattedAddress) + '</p>';
+          if (details.location) html += '<p>Lat: ' + details.location.latitude + ', Lng: ' + details.location.longitude + '</p>';
+          if (details.websiteUri) html += '<p><a href="' + escapeHtml(details.websiteUri) + '" target="_blank" rel="noopener">Website</a></p>';
+          if (details.nationalPhoneNumber || details.internationalPhoneNumber) html += '<p>Phone: ' + escapeHtml(details.nationalPhoneNumber || details.internationalPhoneNumber || '') + '</p>';
+          if (details.rating != null) html += '<p>Rating: ' + details.rating + (details.userRatingCount != null ? ' (' + details.userRatingCount + ' reviews)' : '') + '</p>';
+          if (details.regularOpeningHours && details.regularOpeningHours.weekdayDescriptions) {
+            html += '<p><strong>Opening hours</strong></p><ul style="margin:0 0 8px;padding-left:20px;">';
+            details.regularOpeningHours.weekdayDescriptions.forEach(function (d) {
+              html += '<li>' + escapeHtml(d) + '</li>';
+            });
+            html += '</ul>';
+          }
+          if (details.currentOpeningHours && details.currentOpeningHours.weekdayDescriptions) {
+            html += '<p><strong>Current hours</strong></p><ul style="margin:0 0 8px;padding-left:20px;">';
+            details.currentOpeningHours.weekdayDescriptions.forEach(function (d) {
+              html += '<li>' + escapeHtml(d) + '</li>';
+            });
+            html += '</ul>';
+          }
+          if (details.types && details.types.length) html += '<p>Types: ' + escapeHtml(details.types.join(', ')) + '</p>';
+          if (details.businessStatus) html += '<p>Business status: ' + escapeHtml(details.businessStatus) + '</p>';
+          if (details.googleMapsUri) html += '<p><a href="' + escapeHtml(details.googleMapsUri) + '" target="_blank" rel="noopener">Open in Google Maps</a></p>';
+          if (details.reviews && details.reviews.length) {
+            html += '<p><strong>Sample reviews</strong></p>';
+            details.reviews.slice(0, 3).forEach(function (r) {
+              const textVal = r.text;
+              const textStr = typeof textVal === 'string' ? textVal : (textVal && typeof textVal.text === 'string' ? textVal.text : String(textVal || ''));
+              const snippet = textStr.slice(0, 200) + (textStr.length > 200 ? '…' : '');
+              const author = r.authorAttribution && (r.authorAttribution.displayName || r.authorAttribution.uri);
+              const stars = r.rating != null ? (r.rating + ' ★') : '';
+              html += '<p style="margin:8px 0;font-size:0.9rem;">' + escapeHtml(snippet) + '<br/><small>' + escapeHtml(author || '') + ' ' + stars + '</small></p>';
+            });
+          }
+          if (details.photos && details.photos.length) {
+            html += '<p><strong>Photos</strong> (' + details.photos.length + '): names for Place Photo API</p><ul style="margin:0;padding-left:20px;font-size:11px;">';
+            details.photos.slice(0, 5).forEach(function (p) {
+              html += '<li>' + escapeHtml(p.name || '') + ' (' + (p.widthPixels || '') + '×' + (p.heightPixels || '') + ')</li>';
+            });
+            html += '</ul>';
+          }
+          html += '</div>';
+
+          var center = { lat: GRAND_CANYON.lat, lng: GRAND_CANYON.lng };
+          var fieldMaskPlaces = 'places.displayName,places.formattedAddress,places.location';
+          var searchNearbyBody = function (type) {
+            return JSON.stringify({
+              locationRestriction: {
+                circle: { center: { latitude: center.lat, longitude: center.lng }, radius: 25000 }
+              },
+              includedPrimaryTypes: [type],
+              maxResultCount: 10
+            });
+          };
+
+          var museumsRes = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': fieldMaskPlaces },
+            body: searchNearbyBody('museum'),
+          });
+          var museumsData = museumsRes.ok ? await museumsRes.json() : {};
+          var museums = museumsData.places || [];
+          html += '<h3 style="font-size:1rem;margin:16px 0 8px;">Nearby museums</h3><div class="rendered"><ul style="margin:0;padding-left:20px;">';
+          museums.slice(0, 8).forEach(function (p) {
+            var n = p.displayName && (p.displayName.text || p.displayName);
+            var loc = p.location;
+            html += '<li>' + escapeHtml(n || 'Unnamed') + (loc ? ' — ' + (p.formattedAddress || (loc.latitude + ', ' + loc.longitude)) : '') + '</li>';
+          });
+          html += '</ul></div>';
+
+          var trailsRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': fieldMaskPlaces },
+            body: JSON.stringify({
+              textQuery: 'hiking trails near Grand Canyon',
+              locationBias: { circle: { center: { latitude: center.lat, longitude: center.lng }, radius: 50000 } },
+            }),
+          });
+          var trailsData = trailsRes.ok ? await trailsRes.json() : {};
+          var trails = trailsData.places || [];
+          html += '<h3 style="font-size:1rem;margin:16px 0 8px;">Nearby trails / hiking</h3><div class="rendered"><ul style="margin:0;padding-left:20px;">';
+          trails.slice(0, 8).forEach(function (p) {
+            var n = p.displayName && (p.displayName.text || p.displayName);
+            html += '<li>' + escapeHtml(n || 'Unnamed') + (p.formattedAddress ? ' — ' + escapeHtml(p.formattedAddress) : '') + '</li>';
+          });
+          html += '</ul></div>';
+
+          var attractionsRes = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': fieldMaskPlaces },
+            body: searchNearbyBody('tourist_attraction'),
+          });
+          var attractionsData = attractionsRes.ok ? await attractionsRes.json() : {};
+          var attractions = attractionsData.places || [];
+          html += '<h3 style="font-size:1rem;margin:16px 0 8px;">Nearby tourist attractions</h3><div class="rendered"><ul style="margin:0;padding-left:20px;">';
+          attractions.slice(0, 12).forEach(function (p) {
+            var n = p.displayName && (p.displayName.text || p.displayName);
+            html += '<li>' + escapeHtml(n || 'Unnamed') + (p.formattedAddress ? ' — ' + escapeHtml(p.formattedAddress) : '') + '</li>';
+          });
+          html += '</ul></div>';
+
+          html += renderJson(details);
+          set('live-place-details', html);
+        } catch (err) {
+          setError('live-place-details', 'Failed: ' + err.message);
+        }
+      })();
+
+      // 8. Google Map Tiles API (2D + Street View)
+      function latLngToTileCoord(lat, lng, zoom) {
+        const scale = Math.pow(2, zoom);
+        const x = Math.floor(((lng + 180) / 360) * scale);
+        const latRad = (lat * Math.PI) / 180;
+        const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * scale);
+        return { x: Math.max(0, Math.min(x, scale - 1)), y: Math.max(0, Math.min(y, scale - 1)), z: zoom };
+      }
+      (async function fetchMapTiles() {
+        const key = GOOGLE_API_KEY;
+        const div = el('live-maptiles');
+        if (!div) return;
+        const parts = [];
+        try {
+          // --- 2D session + viewport + one tile ---
+          parts.push('<h3 style="font-size:1rem;margin:0 0 8px;">2D map tile (roadmap)</h3>');
+          const sessionRes = await fetch('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(key), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mapType: 'roadmap', language: 'en-US', region: 'US' }),
+          });
+          if (!sessionRes.ok) {
+            const t = await sessionRes.text();
+            set('live-maptiles', '<div class="rendered">2D session failed: ' + escapeHtml(t.slice(0, 200)) + (t.length > 200 ? '…' : '') + '</div><p class="rendered">Ensure Map Tiles API is enabled in Google Cloud Console.</p>', 'error');
+            return;
+          }
+          const sessionData = await sessionRes.json();
+          const session2D = sessionData.session;
+          const zoom = 14;
+          const delta = 0.01;
+          const north = GRAND_CANYON.lat + delta;
+          const south = GRAND_CANYON.lat - delta;
+          const east = GRAND_CANYON.lng + delta;
+          const west = GRAND_CANYON.lng - delta;
+          const viewportUrl = 'https://tile.googleapis.com/tile/v1/viewport?session=' + encodeURIComponent(session2D) + '&key=' + encodeURIComponent(key) + '&zoom=' + zoom + '&north=' + north + '&south=' + south + '&east=' + east + '&west=' + west;
+          const vpRes = await fetch(viewportUrl);
+          const viewportData = vpRes.ok ? await vpRes.json() : null;
+          const tileCoords = latLngToTileCoord(GRAND_CANYON.lat, GRAND_CANYON.lng, zoom);
+          const tile2dUrl = 'https://tile.googleapis.com/v1/2dtiles/' + tileCoords.z + '/' + tileCoords.x + '/' + tileCoords.y + '?session=' + encodeURIComponent(session2D) + '&key=' + encodeURIComponent(key);
+          parts.push('<div class="rendered"><img src="' + escapeHtml(tile2dUrl) + '" alt="2D tile" style="max-width:256px;height:auto;border-radius:6px;display:block;" /></div>');
+          if (viewportData) parts.push('<pre class="sample">' + escapeHtml(JSON.stringify(viewportData, null, 2)) + '</pre>');
+
+          // --- Street View session + panoIds + metadata + tile ---
+          const svSessionRes = await fetch('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(key), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mapType: 'streetview', language: 'en-US', region: 'US' }),
+          });
+          if (!svSessionRes.ok) {
+            parts.push('<h3 style="font-size:1rem;margin:16px 0 8px;">Street View</h3><div class="rendered">Street View session failed.</div>');
+            set('live-maptiles', parts.join(''));
+            return;
+          }
+          const svSessionData = await svSessionRes.json();
+          const sessionSV = svSessionData.session;
+          const panoRes = await fetch('https://tile.googleapis.com/v1/streetview/panoIds?session=' + encodeURIComponent(sessionSV) + '&key=' + encodeURIComponent(key), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ locations: [{ lat: GRAND_CANYON.lat, lng: GRAND_CANYON.lng }], radius: 500 }),
+          });
+          const panoData = panoRes.ok ? await panoRes.json() : {};
+          const panoId = panoData.panoIds && panoData.panoIds[0];
+          parts.push('<h3 style="font-size:1rem;margin:16px 0 8px;">Street View – panoIds</h3>');
+          parts.push('<pre class="sample">' + escapeHtml(JSON.stringify(panoData, null, 2)) + '</pre>');
+          if (panoId) {
+            const metaRes = await fetch('https://tile.googleapis.com/v1/streetview/metadata?session=' + encodeURIComponent(sessionSV) + '&key=' + encodeURIComponent(key) + '&panoId=' + encodeURIComponent(panoId));
+            const meta = metaRes.ok ? await metaRes.json() : {};
+            parts.push('<h3 style="font-size:1rem;margin:16px 0 8px;">Street View – metadata (one pano)</h3>');
+            parts.push('<pre class="sample">' + escapeHtml(JSON.stringify(meta, null, 2)) + '</pre>');
+            const svTileUrl = 'https://tile.googleapis.com/v1/streetview/tiles/0/0/0?session=' + encodeURIComponent(sessionSV) + '&key=' + encodeURIComponent(key) + '&panoId=' + encodeURIComponent(panoId);
+            parts.push('<div class="rendered"><img src="' + escapeHtml(svTileUrl) + '" alt="Street View tile" style="max-width:100%;height:auto;border-radius:6px;display:block;" /></div>');
+          } else {
+            parts.push('<p class="rendered">No Street View panorama at this exact point (Grand Canyon rim). Try a street address in Grand Canyon Village for coverage.</p>');
+          }
+          set('live-maptiles', parts.join(''));
+        } catch (err) {
+          setError('live-maptiles', 'Failed: ' + err.message);
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Instafan – Visual Voice Search</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <!-- gtag loaded after window load (see app.js) to keep initial load light -->
+</head>
+<body>
+  <div id="home-location-map-shell" class="home-location-map hidden" aria-label="Location map">
+    <div id="home-location-map"></div>
+  </div>
+  <!-- POI minimap: bottom-left in explore; expand to 50/50 split (content left, map right) -->
+  <div id="poi-minimap-wrap" class="poi-minimap-wrap hidden" aria-hidden="true">
+    <button type="button" id="poi-minimap-expand-btn" class="poi-minimap-expand-btn" aria-label="Expand map" title="Expand map – 50/50 screen">⤢</button>
+    <button type="button" id="poi-minimap-close-btn" class="poi-minimap-close-btn hidden" aria-label="Close expanded map" title="Close">×</button>
+    <div id="poi-minimap" class="poi-minimap"></div>
+    <div class="poi-minimap-vignette" aria-hidden="true"></div>
+  </div>
+  <!-- Full-screen Street View as background -->
+  <div class="map-wrapper">
+    <!-- Fallback when Street View is not loaded or has no coverage -->
+    <div class="fallback-video-wrap" aria-hidden="true">
+      <video class="fallback-video" autoplay muted loop playsinline preload="metadata">
+        <source type="video/mp4" />
+      </video>
+      <div class="fallback-video-overlay"></div>
+    </div>
+    <div id="fallback-mapillary" class="fallback-mapillary hidden" aria-hidden="true">
+      <div id="fallback-mapillary-bg-loader" class="fallback-mapillary-bg-loader hidden" aria-live="polite">
+        <div class="fallback-mapillary-bg-loader-spinner"></div>
+        <span class="fallback-mapillary-bg-loader-label">Loading imagery…</span>
+      </div>
+      <div id="fallback-mapillary-no-imagery" class="fallback-mapillary-no-imagery hidden" aria-live="polite">No imagery found</div>
+      <div id="fallback-mapillary-pano-wrap" class="fallback-mapillary-pano-wrap hidden" aria-hidden="true">
+        <div id="fallback-mapillary-pano-loader" class="fallback-mapillary-pano-loader" aria-live="polite">Loading 360…</div>
+        <iframe id="fallback-mapillary-pano-iframe" class="fallback-mapillary-pano-iframe" title="360 street-level imagery" allowfullscreen></iframe>
+      </div>
+      <img id="fallback-mapillary-img" src="" alt="Street-level imagery" class="fallback-mapillary-hero" />
+      <div id="fallback-mapillary-caption" class="fallback-mapillary-caption hidden" aria-live="polite"></div>
+      <div id="fallback-mapillary-stack" class="fallback-mapillary-stack" aria-label="More street-level imagery"></div>
+      <div class="fallback-mapillary-overlay"></div>
+      <nav id="fallback-mapillary-nav" class="fallback-mapillary-nav hidden" aria-label="Navigate street-level images">
+        <button type="button" id="fallback-mapillary-prev" class="fallback-mapillary-nav-btn" aria-label="Previous image">←</button>
+        <span id="fallback-mapillary-counter" class="fallback-mapillary-counter" aria-live="polite">1 / 5</span>
+        <button type="button" id="fallback-mapillary-next" class="fallback-mapillary-nav-btn" aria-label="Next image">→</button>
+      </nav>
+    </div>
+    <div id="maps-layer" class="maps-layer">
+      <div id="map" class="mini-map"></div>
+    </div>
+  </div>
+
+  <!-- Overlays on top of Street View -->
+  <div class="app-overlays">
+    <!-- Top: search + location labels -->
+    <header class="top-bar">
+      <button type="button" id="nav-drawer-toggle" class="nav-drawer-toggle" aria-label="Open menu" aria-expanded="false">
+        <span class="nav-drawer-toggle-icon" aria-hidden="true"></span>
+      </button>
+      <a href="#home" id="brand-logo-link" class="brand-lockup-link" aria-label="Instafan – Home">
+        <div class="brand-lockup">
+          <img src="insta-fan-logo-white.svg" alt="" class="brand-logo" />
+          <h1 class="brand-title">Instafan</h1>
+        </div>
+      </a>
+      <div class="header-actions">
+        <button id="explore-back-btn" class="explore-back-btn hidden" aria-label="Exit Explore" title="Back to carousel">← Back</button>
+        <nav id="explore-tab-bar" class="explore-tab-bar hidden" aria-label="Explore view">
+          <button type="button" id="explore-tab-map" class="explore-tab active" data-view="map">Images</button>
+          <button type="button" id="explore-tab-media" class="explore-tab" data-view="media">Media</button>
+        </nav>
+        <button id="explore-toggle-btn" class="explore-toggle-btn hidden" aria-label="Explore" title="Explore this place">
+          <span class="nav-btn-label">Explore</span>
+        </button>
+        <button id="learn-toggle-btn" class="learn-toggle-btn" aria-label="Learn about this place" title="Learn about this place">
+          <span class="nav-btn-icon" aria-hidden="true">✨</span>
+          <span class="nav-btn-label">Learn</span>
+        </button>
+        <button id="poi-menu-btn" class="poi-menu-btn" aria-label="Places in this city" title="Places">☰</button>
+        <button id="search-toggle-btn" class="search-toggle-btn" aria-label="Search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+          </svg>
+        </button>
+        <button id="audio-mute-btn" class="audio-mute-btn" aria-label="Toggle sound" title="Sound off">
+          <span class="audio-mute-icon" aria-hidden="true">🔊</span>
+          <span class="audio-mute-label">Sound off</span>
+        </button>
+        <div class="session-indicator">
+          <span class="dot"></span>
+          <span class="session-text">Idle</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile nav drawer (left): hamburger menu with all site links -->
+    <div id="nav-drawer-backdrop" class="nav-drawer-backdrop" aria-hidden="true"></div>
+    <aside id="nav-drawer" class="nav-drawer" aria-label="Site menu">
+      <div class="nav-drawer-inner">
+        <header class="nav-drawer-header">
+          <div class="nav-drawer-brand">
+            <img src="insta-fan-logo-white.svg" alt="" class="nav-drawer-logo" />
+            <span class="nav-drawer-title">Instafan</span>
+          </div>
+          <button type="button" id="nav-drawer-close" class="nav-drawer-close" aria-label="Close menu">×</button>
+        </header>
+        <nav class="nav-drawer-links">
+          <a href="#home" class="nav-drawer-link">Home</a>
+          <a href="#search" class="nav-drawer-link">Search</a>
+          <a href="#learn" class="nav-drawer-link">Learn</a>
+          <button type="button" id="nav-drawer-ask-me" class="nav-drawer-link nav-drawer-btn" aria-label="Ask by voice">
+            <span class="nav-drawer-link-icon" aria-hidden="true">🎤</span>
+            Ask me
+          </button>
+          <button type="button" id="nav-drawer-explore" class="nav-drawer-link nav-drawer-btn nav-drawer-explore-btn hidden" aria-label="Explore this place">
+            Explore
+          </button>
+          <button type="button" id="nav-drawer-places" class="nav-drawer-link nav-drawer-btn nav-drawer-places-btn hidden" aria-label="Places in this city">
+            <span class="nav-drawer-link-icon" aria-hidden="true">☰</span>
+            Places
+          </button>
+          <button type="button" id="nav-drawer-sound" class="nav-drawer-link nav-drawer-btn" aria-label="Toggle sound">
+            <span class="nav-drawer-link-icon nav-drawer-sound-icon" aria-hidden="true">🔊</span>
+            <span class="nav-drawer-sound-label">Sound off</span>
+          </button>
+          <div class="nav-drawer-sep"></div>
+          <a href="terms.html" class="nav-drawer-link">Terms of Service</a>
+          <a href="privacy.html" class="nav-drawer-link">Privacy Policy</a>
+        </nav>
+      </div>
+    </aside>
+
+    <!-- Invisible layer: click enters Explore mode (sits below carousel so only background clicks are caught) -->
+    <div id="streetview-click-catcher" class="streetview-click-catcher" aria-hidden="true"></div>
+    <!-- Center-top: location labels (landmark + city) -->
+    <div id="location-labels" class="location-labels hidden">
+      <div class="location-landmark">
+        <span class="location-pin">📍</span>
+        <span id="location-landmark-text"></span>
+      </div>
+      <div class="location-city" id="location-city-text"></div>
+    </div>
+
+    <!-- Left column in split view: gallery + explore about (50% when map expanded) -->
+    <div class="explore-content-column">
+    <!-- Explore fact cards: scrollable content in middle, gallery in background -->
+    <div id="explore-fact-cards-page" class="explore-fact-cards-page hidden" aria-label="Place stories and facts">
+      <div class="explore-fact-cards-scroll">
+        <p id="explore-fact-cards-label" class="explore-fact-cards-label">Place</p>
+        <h2 id="explore-fact-cards-header" class="explore-fact-cards-header">Exploring</h2>
+        <p id="explore-fact-cards-weather" class="explore-fact-cards-weather hidden" aria-live="polite"></p>
+        <div id="explore-fact-type-bar" class="explore-fact-type-bar hidden" aria-label="Fact type">
+          <button type="button" class="explore-fact-type-chip active" data-type="overview" aria-pressed="true">Overview</button>
+          <button type="button" class="explore-fact-type-chip" data-type="history" aria-pressed="false">History</button>
+          <button type="button" class="explore-fact-type-chip" data-type="why_visit" aria-pressed="false">Why visit</button>
+        </div>
+        <div id="explore-fact-cards-loader" class="explore-fact-cards-loader hidden" aria-live="polite" aria-label="Loading place stories">
+          <div class="explore-fact-cards-loader-spinner" aria-hidden="true"></div>
+          <p class="explore-fact-cards-loader-text">Thinking…</p>
+        </div>
+        <div id="explore-fact-card-1" class="explore-fact-card">
+          <div class="explore-fact-card-hero explore-fact-card-hero-1" aria-hidden="true">
+            <div id="explore-story1-media" class="explore-story-media"></div>
+            <p id="explore-story1-loading" class="explore-story-loading hidden">Loading…</p>
+          </div>
+          <p id="explore-story1-module-title" class="explore-fact-card-module-title">From Wikipedia</p>
+          <p id="explore-story1-text" class="explore-fact-card-text"></p>
+        </div>
+        <div id="explore-fact-card-2" class="explore-fact-card">
+          <div class="explore-fact-card-hero explore-fact-card-hero-2" aria-hidden="true">
+            <div id="explore-story2-media" class="explore-story-media"></div>
+            <p id="explore-story2-loading" class="explore-story-loading hidden">Loading…</p>
+          </div>
+          <p class="explore-fact-card-module-title">Why visit</p>
+          <div id="explore-story2-text" class="explore-fact-card-text" aria-live="polite"></div>
+        </div>
+        <div class="explore-fact-cards-cta-wrap">
+          <button type="button" id="explore-fact-cards-ask-btn" class="explore-fact-cards-ask-btn" aria-label="Ask Instafan about this place">Ask Instafan</button>
+        </div>
+        <footer id="explore-fact-cards-footer" class="explore-fact-cards-footer" aria-label="Location">
+          <span class="explore-fact-cards-footer-pin" aria-hidden="true">📍</span>
+          <div class="explore-fact-cards-footer-text">
+            <span id="explore-fact-cards-footer-name" class="explore-fact-cards-footer-name"></span>
+            <span id="explore-fact-cards-footer-region" class="explore-fact-cards-footer-region"></span>
+          </div>
+        </footer>
+        <p id="explore-fact-cards-practical" class="explore-fact-cards-practical hidden" aria-live="polite"></p>
+        <section id="explore-related-poi" class="explore-related-poi hidden" aria-label="More places to explore">
+          <h3 class="explore-related-poi-title">More places</h3>
+          <ul id="explore-related-poi-list" class="explore-related-poi-list explore-poi-tagcloud"></ul>
+        </section>
+      </div>
+    </div>
+    <!-- Explore mode: auto-updating Wikipedia "About this place" panel -->
+    <div id="explore-about-panel" class="explore-about-panel" aria-live="polite">
+      <div class="explore-about-panel-inner">
+        <h3 class="explore-about-title">About this place</h3>
+        <p id="explore-about-loading" class="explore-about-loading hidden">Loading…</p>
+        <div id="explore-about-content" class="explore-about-content hidden">
+          <h4 id="explore-about-article-title" class="explore-about-article-title"></h4>
+          <p id="explore-about-extract" class="explore-about-extract"></p>
+          <a id="explore-about-link" class="explore-about-link" href="#" target="_blank" rel="noopener">Read on Wikipedia</a>
+        </div>
+        <p id="explore-about-empty" class="explore-about-empty hidden">No Wikipedia article found for this spot. Try moving to a landmark or named place.</p>
+
+        <!-- Explore mode chatbot -->
+        <div class="explore-chat">
+          <div id="explore-chat-log" class="explore-chat-log" aria-live="polite" aria-label="Instafan chat history"></div>
+          <div class="explore-chat-input-row">
+            <input
+              id="explore-chat-input"
+              class="explore-chat-input"
+              type="text"
+              autocomplete="off"
+              placeholder="Ask Instafan about this place…"
+            />
+            <button id="explore-chat-send" class="explore-chat-send" type="button">Send</button>
+          </div>
+          <div id="explore-chat-status" class="explore-chat-status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main row: gallery (center) + big Explore CTA below; click layer behind gallery for click-thru to Explore -->
+    <div class="main-content-row">
+      <div id="explore-entry-layer" class="explore-entry-layer hidden" aria-hidden="true" title="Click to explore this place"></div>
+      <div class="gallery-overlay">
+        <div id="gallery-container" class="gallery-container">
+          <div id="gallery"></div>
+          <div id="no-results" class="no-results hidden"></div>
+        </div>
+        <div class="controls" aria-label="Navigate images and video">
+          <button id="prev-btn" class="nav-btn" aria-label="Previous item">←</button>
+          <button id="next-btn" class="nav-btn" aria-label="Next item">→</button>
+        </div>
+      </div>
+      <div id="explore-cta-wrap" class="explore-cta-wrap hidden" aria-label="Explore this place">
+        <button type="button" id="explore-cta-btn" class="explore-cta-btn" aria-label="Explore this place" title="Explore this place">
+          <span class="explore-cta-label">Explore</span>
+        </button>
+      </div>
+      <p id="carousel-location-label" class="carousel-location-label" aria-live="polite">Earth</p>
+    </div>
+    </div>
+
+    <!-- Backdrop for mobile POI drawer (tap to close) -->
+    <div id="route-drawer-backdrop" class="route-drawer-backdrop" aria-hidden="true"></div>
+    <!-- Right side: city + route navigation (desktop sidebar; mobile drawer) -->
+    <aside id="route-nav" class="route-nav hidden" aria-label="Places in this city">
+      <button type="button" id="route-drawer-close" class="route-drawer-close" aria-label="Close places menu">×</button>
+      <div id="route-city-label" class="route-city-label"></div>
+      <ul id="route-destinations" class="route-destinations"></ul>
+    </aside>
+
+    <!-- Bottom: recent searches + voice panel -->
+    <div class="bottom-section">
+      <section id="recent-searches" class="recent-searches hidden" aria-label="Recent searches">
+        <h2 class="recent-searches-title">Recent Searches</h2>
+        <ul id="recent-searches-list" class="recent-searches-list"></ul>
+      </section>
+      <section class="voice-panel">
+      <button id="mic-btn" class="mic-btn" aria-label="Ask by voice">
+        <span class="mic-inner">
+          <span class="mic-icon"></span>
+          <span class="mic-label">ASK&nbsp;ME</span>
+        </span>
+      </button>
+        <div id="status-text" class="status-text" aria-live="polite"></div>
+        <div id="transcript-pill" class="transcript-pill hidden"></div>
+      </section>
+    </div>
+
+    <!-- Learn mode panel (Insta AI) -->
+    <div id="learn-panel" class="learn-panel hidden" aria-live="polite">
+      <div class="learn-panel-inner">
+        <div class="learn-panel-header">
+          <h3 class="learn-panel-title">INSTA AI</h3>
+          <button id="learn-close-btn" class="learn-close-btn" aria-label="Close Learn">×</button>
+        </div>
+        <div id="learn-chat-log" class="learn-chat-log" aria-live="polite" aria-label="Learn chat history"></div>
+        <div class="learn-chat-input-row">
+          <input
+            id="learn-chat-input"
+            class="learn-chat-input"
+            type="text"
+            autocomplete="off"
+            placeholder="Ask me anything"
+          />
+          <button id="learn-chat-send" class="learn-chat-send" type="button">Send</button>
+        </div>
+        <div id="learn-chat-status" class="learn-chat-status" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <footer class="app-footer" role="contentinfo">
+      <nav class="app-footer-nav" aria-label="Site sections">
+        <a href="#home">Home</a>
+        <span class="app-footer-sep">·</span>
+        <a href="#search">Search</a>
+        <span class="app-footer-sep">·</span>
+        <a href="#learn">Learn</a>
+      </nav>
+      <a href="terms.html">Terms of Service</a>
+      <span class="app-footer-sep">·</span>
+      <a href="privacy.html">Privacy Policy</a>
+    </footer>
+  </div>
+
+  <!-- Search overlay -->
+  <div id="search-overlay" class="search-overlay hidden">
+    <div class="search-overlay-backdrop"></div>
+    <div class="search-overlay-content">
+      <div class="search-bar-wrap">
+        <span class="search-bar-icon">⌕</span>
+        <input
+          id="search-input"
+          type="text"
+          class="search-input"
+          placeholder="Search a place..."
+          autocomplete="off"
+        />
+        <button id="search-mic-btn" class="search-mic-btn" aria-label="Speak">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+        </button>
+      </div>
+      <div class="search-suggestions">
+        <div class="search-suggestions-label">Popular places</div>
+        <ul id="search-suggestions-list" class="search-suggestions-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Media lightbox (full viewport for photos and video) -->
+  <div id="media-lightbox" class="media-lightbox" aria-modal="true" role="dialog" aria-hidden="true">
+    <div class="media-lightbox-backdrop"></div>
+    <div class="media-lightbox-content">
+      <button id="lightbox-close-btn" class="lightbox-close-btn" aria-label="Close">×</button>
+      <button
+        id="lightbox-prev-btn"
+        class="lightbox-nav-btn lightbox-prev-btn"
+        aria-label="Previous media"
+      >
+        ←
+      </button>
+      <div id="media-lightbox-frame" class="media-lightbox-frame"></div>
+      <button
+        id="lightbox-next-btn"
+        class="lightbox-nav-btn lightbox-next-btn"
+        aria-label="Next media"
+      >
+        →
+      </button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script
+    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDsD3bE8J_enmv1EIaAgbntVuFgYlXt4yg&loading=async&libraries=places,geometry&v=weekly&language=en&callback=initMap"
+    async
+    defer
+  ></script>
+</body>
+</html>

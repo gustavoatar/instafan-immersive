@@ -1,0 +1,10 @@
+# Block web access to env files so the API key is never exposed
+<Files ".env">
+  Require all denied
+</Files>
+<Files "environ.env">
+  Require all denied
+</Files>
+<Files "environ.env.txt">
+  Require all denied
+</Files>

@@ -1,0 +1,31 @@
+SOUND EFFECTS AND AMBIENT AUDIO - QUICK SETUP
+
+CURRENT STATUS (sound integration)
+- Eleven Labs API: NOT used at runtime. The app only plays manually loaded files.
+- Ambient: One track only — audio/space_intro.mp3 (plays for all scenes until more tracks are added).
+- SFX: Only from audio/sfx/*.mp3 (manually added or pre-generated via build-sfx-library.php).
+- Eleven Labs is only used when you run build-sfx-library.php to generate missing SFX files; optional for future use.
+
+1. TURN SOUND ON
+   Use the sound button in the top-right of the app (header). It starts as "Sound off";
+   click it to unmute. You must unmute before any ambient or SFX will play.
+
+2. AMBIENT TRACK (optional)
+   For background music on the home screen, add:
+     audio/space_intro.mp3
+   If missing, the app will still run; you'll see a console warning when it tries to load.
+
+3. SOUND EFFECTS (SFX)
+   SFX play when you navigate to a place (e.g. search "Petra" or "London").
+   Files go in audio/sfx/ with names: {sceneId}_{key}.mp3
+   Examples: ancient_arid_ruins_sand_rock.mp3, urban_oasis_bird_chirp.mp3
+   See audio/sfx/README.txt for the full list.
+
+   To generate SFX automatically (requires ElevenLabs API key in .env):
+     Open: build-sfx-library.php?run=1
+   Or add your own short MP3s (2-6 seconds) with the right names.
+
+4. CHECK THE CONSOLE
+   Open DevTools (F12) -> Console. If files are missing you'll see warnings like:
+   "Instafan: SFX failed to load ... audio/sfx/...mp3"
+   That means add the file or run the build script.

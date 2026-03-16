@@ -1,0 +1,11 @@
+{
+  "name": "peopleandplaces-google-maps",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.40.0"
+  }
+}

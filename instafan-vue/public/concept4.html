@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Instafan – Concept 4 (AI-first)</title>
+
+  <!-- Fonts + Vue -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #020617;
+      --bg-card: rgba(15, 23, 42, 0.9);
+      --border-card: rgba(148, 163, 184, 0.5);
+      --text-main: #e5e7eb;
+      --text-muted: #9ca3af;
+      --accent: #fbbf24;
+      --accent-soft: rgba(251, 191, 36, 0.12);
+      --ease: cubic-bezier(0.25, 1, 0.5, 1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #0b1120, #020617 58%);
+      color: var(--text-main);
+      min-height: 100vh;
+    }
+    #app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top nav */
+    .top-nav {
+      padding: 20px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .brand-name {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.6rem;
+      letter-spacing: 0.06em;
+    }
+    .brand-tagline {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--text-muted);
+    }
+    .stage-pills {
+      display: flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      backdrop-filter: blur(14px);
+    }
+    .stage-pill {
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.25s var(--ease);
+    }
+    .stage-pill.active {
+      background: #f8fafc;
+      color: #020617;
+      font-weight: 600;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.52);
+    }
+
+    /* Layout */
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      gap: 20px;
+      padding: 10px 32px 32px;
+    }
+    @media (max-width: 960px) {
+      .main {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .stage-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      border-radius: 22px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      padding: 18px 18px 18px;
+      box-shadow: 0 22px 60px rgba(15, 23, 42, 0.8);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.3rem;
+    }
+    .card-meta {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+    }
+    .card-desc {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    /* Search stage */
+    .search-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--text-muted);
+    }
+    .search-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .search-input {
+      flex: 1;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.8);
+      background: rgba(15, 23, 42, 0.9);
+      padding: 12px 16px;
+      color: var(--text-main);
+      outline: none;
+      font-size: 0.95rem;
+    }
+    .search-input:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.4);
+    }
+    .primary-btn {
+      border-radius: 999px;
+      border: none;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      background: var(--accent);
+      color: #111827;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .primary-btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+      box-shadow: none;
+    }
+    .primary-btn:not(:disabled):hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    }
+    .hint {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Slides */
+    .slides-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slides-track {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(220px, 1fr);
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .slide-card {
+      border-radius: 16px;
+      padding: 12px 14px;
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      background: rgba(15, 23, 42, 0.9);
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+    }
+    .slide-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(248, 250, 252, 0.9);
+    }
+    .slide-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .slide-category {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: #38bdf8;
+      margin-bottom: 4px;
+    }
+    .slide-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.1rem;
+      margin-bottom: 4px;
+    }
+    .slide-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+    .slides-controls {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .pill-btn {
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      padding: 5px 12px;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .pill-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    /* Planner list */
+    .places-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .place-row {
+      display: flex;
+      justify-content: space-between;
+     align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      background: rgba(15, 23, 42, 0.85);
+      cursor: pointer;
+    }
+    .place-row.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .place-main {
+      text-align: left;
+    }
+    .place-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .place-addr {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .secondary-btn {
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      border: 1px solid rgba(148, 163, 184, 0.9);
+      background: transparent;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+    .load-more {
+      margin-top: 6px;
+      width: 100%;
+      border-radius: 10px;
+      border: 1px dashed rgba(148, 163, 184, 0.9);
+      background: transparent;
+      color: var(--text-muted);
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    /* Itinerary */
+    .itinerary-list {
+      margin-top: 8px;
+      list-style: none;
+      padding-left: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .itinerary-item {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .itinerary-index {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(56, 189, 248, 0.2);
+      font-size: 0.75rem;
+    }
+    .itinerary-meta {
+      text-align: left;
+    }
+    .itinerary-name {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .itinerary-addr {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* AI Panel */
+    .ai-panel {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .ai-log {
+      margin-top: 6px;
+      padding: 10px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      min-height: 140px;
+      max-height: 260px;
+      overflow-y: auto;
+      font-size: 0.85rem;
+    }
+    .ai-msg {
+      margin-bottom: 8px;
+    }
+    .ai-msg.system {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+    .ai-msg.user strong {
+      color: #f97316;
+    }
+    .ai-msg.assistant strong {
+      color: #22c55e;
+    }
+    .ai-input-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .ai-input {
+      flex: 1;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      background: rgba(15, 23, 42, 0.9);
+      padding: 8px 12px;
+      color: var(--text-main);
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .ai-status {
+      margin-top: 4px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .prompt-chips {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      border-radius: 999px;
+      padding: 4px 10px;
+      border: 1px solid rgba(148, 163, 184, 0.8);
+      background: transparent;
+      color: var(--text-main);
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header class="top-nav">
+      <div class="brand">
+        <span class="brand-name">Instafan</span>
+        <span class="brand-tagline">Concept 4 · AI‑First Explorer</span>
+      </div>
+      <div class="stage-pills">
+        <button
+          class="stage-pill"
+          :class="{ active: currentStage === 'search' }"
+          @click="currentStage = 'search'"
+        >
+          1 · Search
+        </button>
+        <button
+          class="stage-pill"
+          :class="{ active: currentStage === 'immerse' }"
+          @click="currentStage = 'immerse'"
+          :disabled="!hasDestination"
+        >
+          2 · Immerse
+        </button>
+        <button
+          class="stage-pill"
+          :class="{ active: currentStage === 'plan' }"
+          @click="currentStage = 'plan'"
+          :disabled="!hasDestination"
+        >
+          3 · Plan
+        </button>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- Left: stages -->
+      <section class="stage-shell">
+        <!-- Search -->
+        <div
+          v-if="currentStage === 'search'"
+          class="card"
+        >
+          <div class="card-header">
+            <div>
+              <div class="card-meta">Stage 1 · Search</div>
+              <h2 class="card-title">Where to next?</h2>
+            </div>
+          </div>
+          <p class="card-desc">
+            This feeds everything: cinematic slides, nearby places, and the AI’s sense of what matters about your destination.
+          </p>
+          <div class="search-body">
+            <label class="label" for="search-input">Destination</label>
+            <div class="search-row">
+              <input
+                id="search-input"
+                v-model="searchQuery"
+                type="text"
+                class="search-input"
+                placeholder="e.g. Grand Canyon, Old Havana, Tokyo"
+                :disabled="isFetching"
+                @keyup.enter="startDiscovery"
+              />
+              <button
+                class="primary-btn"
+                type="button"
+                :disabled="isFetching || !trimmedQuery"
+                @click="startDiscovery"
+              >
+                {{ isFetching ? 'Discovering…' : 'Discover' }}
+              </button>
+            </div>
+            <p class="hint">
+              We’ll pull basic facts and media first, then you can ask AI follow‑ups about history, best time to visit, or how to plan days.
+            </p>
+          </div>
+        </div>
+
+        <!-- Immerse -->
+        <div
+          v-if="currentStage === 'immerse'"
+          class="card"
+        >
+          <div class="card-header">
+            <div>
+              <div class="card-meta">Stage 2 · Immerse</div>
+              <h2 class="card-title">{{ activeTitle }}</h2>
+            </div>
+          </div>
+          <p class="card-desc">
+            Swipe through the vibe, then tap prompts on the right to ask AI about what you’re seeing.
+          </p>
+
+          <div class="slides-shell" v-if="slides.length">
+            <div class="slides-track">
+              <article
+                v-for="(slide, index) in slides"
+                :key="index"
+                class="slide-card"
+                :class="{ active: index === currentSlide }"
+                @click="currentSlide = index"
+              >
+                <p class="slide-category">{{ slide.category }}</p>
+                <h3 class="slide-title">{{ slide.title }}</h3>
+                <p class="slide-desc">{{ slide.desc }}</p>
+              </article>
+            </div>
+            <div class="slides-controls">
+              <button
+                class="pill-btn"
+                type="button"
+                :disabled="currentSlide === 0"
+                @click="prevSlide"
+              >
+                ← Previous
+              </button>
+              <button
+                class="pill-btn"
+                type="button"
+                :disabled="currentSlide === slides.length - 1"
+                @click="nextSlide"
+              >
+                Next →
+              </button>
+            </div>
+          </div>
+          <p v-else class="hint">
+            Search for a destination first to generate cinematic slides.
+          </p>
+        </div>
+
+        <!-- Plan -->
+        <div
+          v-if="currentStage === 'plan'"
+          class="card"
+        >
+          <div class="card-header">
+            <div>
+              <div class="card-meta">Stage 3 · Plan</div>
+              <h2 class="card-title">Your route around {{ activeTitle }}</h2>
+            </div>
+          </div>
+          <p class="card-desc">
+            Quick nearby highlights and a lightweight itinerary; AI can optimize or extend this with a single click.
+          </p>
+
+          <div class="slides-shell">
+            <div>
+              <div class="label">Nearby places</div>
+              <div class="places-list" v-if="places.length">
+                <button
+                  v-for="place in visiblePlaces"
+                  :key="place.id"
+                  type="button"
+                  class="place-row"
+                  :class="{ active: activePlaceId === place.id }"
+                  @click="activePlaceId = place.id"
+                >
+                  <div class="place-main">
+                    <p class="place-name">{{ place.name }}</p>
+                    <p class="place-addr">{{ place.address }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="secondary-btn"
+                    @click.stop="addToItinerary(place)"
+                  >
+                    Add
+                  </button>
+                </button>
+                <button
+                  v-if="places.length > visiblePlaces.length && visibleCount < 16"
+                  class="load-more"
+                  type="button"
+                  @click="loadMore"
+                >
+                  Load more spots ↓
+                </button>
+              </div>
+              <p v-else class="hint">
+                We’ll fetch a handful of spots once discovery completes.
+              </p>
+            </div>
+
+            <div>
+              <div class="label">Itinerary</div>
+              <ol class="itinerary-list" v-if="itinerary.length">
+                <li
+                  v-for="(place, index) in itinerary"
+                  :key="place.id"
+                  class="itinerary-item"
+                >
+                  <span class="itinerary-index">{{ index + 1 }}</span>
+                  <div class="itinerary-meta">
+                    <span class="itinerary-name">{{ place.name }}</span>
+                    <span class="itinerary-addr">{{ place.address }}</span>
+                  </div>
+                </li>
+              </ol>
+              <p v-else class="hint">
+                Use “Add” on nearby places above to build your route.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: AI panel -->
+      <aside class="card ai-panel">
+        <div class="card-header">
+          <div>
+            <div class="card-meta">Learn / AI</div>
+            <h2 class="card-title">Ask about this place</h2>
+          </div>
+        </div>
+        <p class="card-desc">
+          We blend your search, slides, and in‑flight nearby places into a small context object so AI can answer with a strong sense of place.
+        </p>
+
+        <div class="prompt-chips" v-if="hasDestination">
+          <button
+            class="chip"
+            type="button"
+            @click="quickAsk('Explain what I am seeing in 3 short paragraphs.')"
+          >
+            Explain what I’m seeing
+          </button>
+          <button
+            class="chip"
+            type="button"
+            @click="quickAsk('Give me a brief history and why this place matters today.')"
+          >
+            History + why it matters
+          </button>
+          <button
+            class="chip"
+            type="button"
+            @click="quickAsk('Suggest a 2-day itinerary with morning/afternoon suggestions only using places that match this context.')"
+          >
+            2‑day itinerary
+          </button>
+          <button
+            v-if="itinerary.length"
+            class="chip"
+            type="button"
+            @click="quickAsk('Optimize my current itinerary order for minimal backtracking and explain your reasoning.')"
+          >
+            Optimize my route
+          </button>
+        </div>
+
+        <div class="ai-log">
+          <div
+            v-for="(msg, idx) in aiMessages"
+            :key="idx"
+            class="ai-msg"
+            :class="msg.role"
+          >
+            <span v-if="msg.role === 'system'"><em>{{ msg.content }}</em></span>
+            <span v-else-if="msg.role === 'user'"><strong>You:</strong> {{ msg.content }}</span>
+            <span v-else><strong>Instafan:</strong> {{ msg.content }}</span>
+          </div>
+          <div v-if="!aiMessages.length" class="ai-msg system">
+            <em>Ask anything about your current destination. I’ll answer using your search term, a short summary, and up to a handful of nearby highlights.</em>
+          </div>
+        </div>
+
+        <div class="ai-input-row">
+          <input
+            v-model="aiInput"
+            type="text"
+            class="ai-input"
+            placeholder="Ask about this place…"
+            @keyup.enter="submitAI"
+          />
+          <button
+            class="primary-btn"
+            type="button"
+            :disabled="!aiInput.trim() || aiLoading"
+            @click="submitAI"
+          >
+            {{ aiLoading ? 'Thinking…' : 'Send' }}
+          </button>
+        </div>
+        <div class="ai-status">
+          {{ aiStatus }}
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const { createApp, reactive, ref, computed } = Vue
+
+    createApp({
+      setup() {
+        const currentStage = ref('search') // 'search' | 'immerse' | 'plan'
+        const searchQuery = ref('')
+        const isFetching = ref(false)
+
+        const mapTarget = reactive({ lat: 0, lng: 0 })
+        const slides = ref([])
+        const currentSlide = ref(0)
+        const places = ref([])
+        const visibleCount = ref(8)
+        const itinerary = ref([])
+        const activePlaceId = ref(null)
+
+        // AI state
+        const aiMessages = ref([])
+        const aiInput = ref('')
+        const aiStatus = ref('Idle')
+        const aiLoading = ref(false)
+
+        const trimmedQuery = computed(() => (searchQuery.value || '').trim())
+        const hasDestination = computed(() => !!trimmedQuery.value && !!mapTarget.lat && !!mapTarget.lng)
+
+        const activeTitle = computed(() => {
+          if (!slides.value.length) return trimmedQuery.value || 'Destination'
+          return slides.value[0].title || trimmedQuery.value || 'Destination'
+        })
+
+        const visiblePlaces = computed(() => places.value.slice(0, visibleCount.value))
+
+        function setMapTarget(lat, lng) {
+          mapTarget.lat = lat
+          mapTarget.lng = lng
+        }
+
+        async function startDiscovery() {
+          if (!trimmedQuery.value) return
+          isFetching.value = true
+          aiStatus.value = 'Building context…'
+
+          // Minimal demo discovery: for now, just fake coordinates for UX.
+          // This is deliberately light so the file works even if keys / quotas
+          // are not configured. You can replace this block with real Places,
+          // Wikipedia, and media calls as needed.
+          try {
+            const q = trimmedQuery.value.toLowerCase()
+            if (q.includes('canyon')) {
+              setMapTarget(36.0544, -112.1401)
+            } else if (q.includes('havana')) {
+              setMapTarget(23.1136, -82.3666)
+            } else if (q.includes('paris')) {
+              setMapTarget(48.8566, 2.3522)
+            } else {
+              setMapTarget(40.7128, -74.0060) // default to NYC
+            }
+
+            slides.value = [
+              {
+                category: 'Overview',
+                title: trimmedQuery.value.toUpperCase(),
+                desc: 'A destination stitched together from maps, culture, and stories. Ask AI to fill in the missing details.',
+              },
+              {
+                category: 'Atmosphere',
+                title: 'The vibe',
+                desc: 'Imagine the soundscape, light, and movement on a typical day here.',
+              },
+              {
+                category: 'Moments',
+                title: 'Perfect first afternoon',
+                desc: 'AI can help you sketch out a walk, a view, and a meal.',
+              },
+            ]
+            currentSlide.value = 0
+
+            // Very lightweight nearby list (for demo)
+            places.value = [
+              { id: 'p1', name: 'Main overlook', address: 'Primary viewpoint, close to center' },
+              { id: 'p2', name: 'Iconic photo spot', address: 'Classic skyline or canyon shot' },
+              { id: 'p3', name: 'Local café', address: 'Casual stop with strong local flavor' },
+              { id: 'p4', name: 'Hidden corner', address: 'Less crowded but memorable stop' },
+            ]
+            visibleCount.value = 4
+
+            // Let the user move into immerse as soon as slides exist
+            currentStage.value = 'immerse'
+            aiStatus.value = 'Context ready – try a prompt or ask your own question.'
+          } finally {
+            isFetching.value = false
+          }
+        }
+
+        function nextSlide() {
+          if (currentSlide.value < slides.value.length - 1) currentSlide.value++
+        }
+        function prevSlide() {
+          if (currentSlide.value > 0) currentSlide.value--
+        }
+
+        function loadMore() {
+          if (visibleCount.value < 16) {
+            visibleCount.value += 4
+          }
+        }
+
+        function addToItinerary(place) {
+          if (!place) return
+          if (!itinerary.value.find((p) => p.id === place.id)) {
+            itinerary.value.push(place)
+          }
+        }
+
+        function buildAiContext() {
+          const ctx = {
+            original_search_term: trimmedQuery.value,
+            landmark_name: activeTitle.value,
+            lat: mapTarget.lat || null,
+            lng: mapTarget.lng || null,
+            nearby_highlights: places.value.map((p) => p.name).slice(0, 6),
+            itinerary: itinerary.value.map((p) => ({ name: p.name, address: p.address })),
+            current_slide: slides.value[currentSlide.value] || null,
+          }
+          return ctx
+        }
+
+        function pushSystem(msg) {
+          aiMessages.value.push({ role: 'system', content: msg })
+        }
+        function pushUser(msg) {
+          aiMessages.value.push({ role: 'user', content: msg })
+        }
+        function pushAssistant(msg) {
+          aiMessages.value.push({ role: 'assistant', content: msg })
+        }
+
+        function simulateAiAnswer(question, context) {
+          const parts = []
+          if (context.landmark_name) {
+            parts.push(`You are exploring **${context.landmark_name}**, based on your search for “${context.original_search_term}”.`)
+          }
+          if (context.nearby_highlights && context.nearby_highlights.length) {
+            parts.push(`Nearby, you highlighted places like ${context.nearby_highlights.join(', ')}.`)
+          }
+          if (context.itinerary && context.itinerary.length) {
+            parts.push(`You already have ${context.itinerary.length} stop(s) in your itinerary; I can suggest how to order or extend them.`)
+          } else {
+            parts.push(`You do not have an itinerary yet, so I will focus on giving you a feel for the area and a few starting stops.`)
+          }
+          parts.push(`Given your question – “${question}” – I would: 1) start with a short sense of place, 2) connect it to 1‑2 concrete views or walks, and 3) end with a specific suggestion for what to do next.`)
+          return parts.join(' ')
+        }
+
+        function submitAI() {
+          const q = (aiInput.value || '').trim()
+          if (!q) return
+          const ctx = buildAiContext()
+
+          pushUser(q)
+          aiInput.value = ''
+          aiLoading.value = true
+          aiStatus.value = 'Thinking with your current context (search term, slides, nearby highlights)…'
+
+          // Demo implementation: local answer using context; swap this
+          // block with a real fetch to your model endpoint when ready.
+          setTimeout(() => {
+            const answer = simulateAiAnswer(q, ctx)
+            pushAssistant(answer)
+            aiLoading.value = false
+            aiStatus.value = 'Answered using in‑page context only (no network call).'
+          }, 650)
+        }
+
+        function quickAsk(prompt) {
+          aiInput.value = prompt
+          submitAI()
+        }
+
+        // Expose to template
+        return {
+          currentStage,
+          searchQuery,
+          isFetching,
+          slides,
+          currentSlide,
+          places,
+          visibleCount,
+          itinerary,
+          activePlaceId,
+          aiMessages,
+          aiInput,
+          aiStatus,
+          aiLoading,
+          trimmedQuery,
+          hasDestination,
+          activeTitle,
+          visiblePlaces,
+          startDiscovery,
+          nextSlide,
+          prevSlide,
+          loadMore,
+          addToItinerary,
+          submitAI,
+          quickAsk,
+        }
+      },
+    }).mount('#app')
+  </script>
+</body>
+</html>
+

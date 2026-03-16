@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Instafan – Paris Concept (Interactive Gallery)</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+  
+  <!-- Vue 3 -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+  <style>
+    /* Reset & Core Design System */
+    :root {
+      --bg-dark: #09090b;
+      --bg-glass: rgba(15, 15, 20, 0.45);
+      --border-glass: rgba(255, 255, 255, 0.15);
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --accent: #14b8a6;
+      --ease: cubic-bezier(0.25, 1, 0.5, 1);
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden; /* Lock scroll, handled by Vue gallery */
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #app {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+    
+    /* Top Navigation Absolute Overlay */
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 32px 48px;
+      position: absolute;
+      top: 0; left: 0; width: 100%;
+      z-index: 100;
+      pointer-events: none;
+    }
+    .top-nav * { pointer-events: auto; }
+
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      color: #fff;
+      text-shadow: 0 4px 16px rgba(0,0,0,0.6);
+    }
+    .mode-switch {
+      display: flex;
+      background: rgba(0,0,0,0.5);
+      border: 1px solid var(--border-glass);
+      border-radius: 40px;
+      padding: 6px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 12px 28px;
+      border-radius: 30px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s var(--ease);
+    }
+    .mode-btn.active {
+      background: var(--text-main);
+      color: var(--bg-dark);
+      box-shadow: 0 4px 16px rgba(255,255,255,0.15);
+    }
+
+    /* Fullscreen Gallery Controller */
+    .gallery-viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+      will-change: transform;
+    }
+
+    .gallery-slide {
+      min-width: 100vw;
+      height: 100vh;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      padding: 80px;
+      overflow: hidden;
+    }
+    .slide-video {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      object-fit: cover;
+      z-index: 0;
+    }
+    
+    /* Vignette Gradient purely for text legibility */
+    .slide-vignette {
+      position: absolute;
+      bottom: 0; left: 0; width: 100%; height: 60%;
+      background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%);
+      pointer-events: none;
+    }
+
+    /* Content Overlay per Slide */
+    .slide-content {
+      position: relative;
+      z-index: 10;
+      max-width: 800px;
+      padding-bottom: 40px; /* Space for controls */
+    }
+    
+    .slide-category {
+      display: inline-block;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 12px;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+      backdrop-filter: blur(10px);
+      background: rgba(0,0,0,0.4);
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .slide-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 5rem;
+      line-height: 0.95;
+      margin-bottom: 24px;
+      color: #fff;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    }
+
+    .slide-desc {
+      font-size: 1.3rem;
+      line-height: 1.6;
+      color: var(--text-main);
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+      font-weight: 300;
+      opacity: 0.9;
+    }
+
+    /* Interactive Controls */
+    .gallery-controls {
+      position: absolute;
+      bottom: 60px;
+      right: 80px;
+      display: flex;
+      gap: 16px;
+      z-index: 20;
+    }
+
+    .control-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-glass);
+      color: white;
+      font-size: 1.5rem;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      backdrop-filter: blur(16px);
+      transition: all 0.3s var(--ease);
+    }
+    .control-btn:hover {
+      background: rgba(255,255,255,0.15);
+      transform: scale(1.05);
+    }
+    .control-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Progress Indicators */
+    .progress-track {
+      position: absolute;
+      bottom: 92px; /* Aligned with buttons */
+      left: 80px;
+      right: 250px; /* leaves room for buttons */
+      height: 4px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+    .progress-segment {
+      flex: 1;
+      height: 100%;
+      background: rgba(255,255,255,0.2);
+      border-radius: 4px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .progress-fill {
+      height: 100%;
+      background: white;
+      width: 0%;
+      transition: width 0.4s var(--ease);
+    }
+    .progress-fill.active {
+      width: 100%;
+    }
+
+    /* Action Panel for "Planner" state */
+    .action-panel {
+      position: absolute;
+      top: 0; right: 0;
+      width: 500px;
+      height: 100vh;
+      background: rgba(15, 15, 20, 0.85);
+      backdrop-filter: blur(40px);
+      -webkit-backdrop-filter: blur(40px);
+      border-left: 1px solid var(--border-glass);
+      padding: 120px 40px 40px;
+      display: flex;
+      flex-direction: column;
+      z-index: 90;
+      transform: translateX(100%);
+      transition: transform 0.6s var(--ease);
+    }
+    .action-panel.open {
+      transform: translateX(0);
+    }
+
+    .action-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 2.5rem;
+      margin-bottom: 8px;
+    }
+    .action-subtitle {
+       font-size: 1.1rem;
+       color: var(--text-muted);
+       margin-bottom: 40px;
+    }
+
+    .booking-item {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: 16px 0;
+    }
+    .booking-item:last-child { border-bottom: none; }
+    
+    .save-btn {
+      background: var(--text-main);
+      color: var(--bg-dark);
+      border: none;
+      border-radius: 20px;
+      padding: 8px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.3s;
+      height: fit-content;
+    }
+    .save-btn:hover { background: #e2e8f0; }
+
+    /* Loading State */
+    .loading-screen {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: var(--bg-dark);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 999;
+      font-family: 'Playfair Display', serif;
+      font-size: 2rem;
+      color: white;
+      transition: opacity 0.8s;
+    }
+  </style>
+</head>
+<body>
+  
+  <div id="app">
+    
+    <div v-if="loading.initial" class="loading-screen" :style="{ opacity: loading.fade ? 0 : 1 }">
+      Discovering Paris...
+    </div>
+
+    <!-- Interface Chrome -->
+    <header class="top-nav">
+      <div class="brand">Instafan Gallery</div>
+      <div class="mode-switch">
+        <button @click="panelOpen = false" :class="['mode-btn', { active: !panelOpen }]">Immerse</button>
+        <button @click="panelOpen = true" :class="['mode-btn', { active: panelOpen }]">Plan Route</button>
+      </div>
+    </header>
+
+    <!-- IMMERSIVE GALLERY -->
+    <div 
+      class="gallery-viewport"
+      :style="{ transform: 'translateX(-' + (currentIndex * 100) + 'vw)' }"
+    >
+      <div 
+        v-for="(slide, idx) in immersiveSlides" 
+        :key="idx"
+        class="gallery-slide"
+      >
+        <video 
+          v-if="slide.video"
+          class="slide-video"
+          autoplay muted loop playsinline
+          :src="slide.video"
+        ></video>
+        <div class="slide-vignette"></div>
+        <div class="slide-content">
+          <div class="slide-category">{{ slide.category }}</div>
+          <h1 class="slide-title">{{ slide.title }}</h1>
+          <p class="slide-desc">{{ slide.desc }}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gallery Navigation Indicators -->
+    <div class="progress-track" v-if="immersiveSlides.length > 0">
+      <div 
+        v-for="(slide, idx) in immersiveSlides" 
+        :key="'prog-'+idx"
+        class="progress-segment"
+        @click="currentIndex = idx"
+      >
+        <div class="progress-fill" :class="{ active: idx <= currentIndex }"></div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="gallery-controls" v-if="immersiveSlides.length > 0">
+      <button class="control-btn" @click="prevSlide" :disabled="currentIndex === 0">←</button>
+      <button class="control-btn" @click="nextSlide" :disabled="currentIndex === immersiveSlides.length - 1">→</button>
+    </div>
+
+    <!-- PLANNER SIDE PANEL -->
+    <div class="action-panel" :class="{ open: panelOpen }">
+      <h2 class="action-title">Paris Attractions</h2>
+      <p class="action-subtitle">Places surrounding this experience.</p>
+      
+      <div style="flex:1; overflow-y:auto; padding-right:12px;">
+        <div v-if="loading.places" style="color:#94a3b8;">Scanning Google Places...</div>
+        <div v-else>
+          <div v-for="place in placesList" :key="place.id" class="booking-item">
+            <div>
+              <strong style="color:white; font-size:1.1rem; display:block; margin-bottom:4px;">{{ place.name }}</strong>
+              <span style="color:#94a3b8; font-size:0.9rem;">{{ place.address }}</span>
+            </div>
+            <button class="save-btn" @click="addToItinerary(place)">Save</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:24px; border-top: 1px solid rgba(255,255,255,0.1); padding-top:24px;">
+        <h3 style="font-family:'Playfair Display', serif; font-size: 1.5rem; margin-bottom: 12px;">Your Itinerary</h3>
+        <div v-if="itinerary.length === 0" style="color:#94a3b8; font-size:0.9rem;">No places saved.</div>
+        <ul v-else style="padding-left:16px; color:white; font-size:0.95rem;">
+          <li v-for="item in itinerary" :key="item.id" style="margin-bottom:8px;">
+            {{ item.name }}
+          </li>
+        </ul>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    const { createApp, ref, reactive, onMounted, onUnmounted, computed } = Vue;
+
+    const PARIS = { lat: 48.8584, lng: 2.2945 }; 
+    const GOOGLE_API_KEY = 'AIzaSyDsD3bE8J_enmv1EIaAgbntVuFgYlXt4yg';
+    const PEXELS_API_KEY = 'yKaJ2w9sAkp4A1NMD4psdjplOguBHq0PwivqOavQQvY1yce5Sf5dU987';
+
+    createApp({
+      setup() {
+        const panelOpen = ref(false);
+        const currentIndex = ref(0);
+        
+        const rawVideos = ref([]);
+        const wikiData = ref({});
+        const placesList = ref([]);
+        const itinerary = ref([]);
+        
+        const loading = reactive({
+          initial: true,
+          fade: false,
+          places: true
+        });
+        
+        const immersiveSlides = computed(() => {
+          if (rawVideos.value.length === 0) return [];
+          
+          return [
+            {
+              category: 'The Vibe',
+              title: wikiData.value.title || 'Paris',
+              desc: wikiData.value.extract || 'Loading cultural context...',
+              video: rawVideos.value[0] || ''
+            },
+            {
+              category: 'Architecture',
+              title: 'Avenue des Champs-Élysées',
+              desc: 'Iconic boulevards lined with historic architecture, cafes, and luxury shops stretching to the Arc de Triomphe.',
+              video: rawVideos.value[1] || ''
+            },
+            {
+              category: 'Museums',
+              title: 'Louvre Pyramid',
+              desc: 'Where classical palaces meet stunning modern geometry, holding the worlds most famous artistic masterpieces.',
+              video: rawVideos.value[2] || ''
+            },
+            {
+              category: 'Romance',
+              title: 'Seine Rivages',
+              desc: 'Walk hand-in-hand along the riverbanks at twilight while the city lights reflect off the gentle waters.',
+              video: rawVideos.value[3] || ''
+            },
+            {
+              category: 'Landmarks',
+              title: 'La Tour Eiffel',
+              desc: 'The iron lady herself, dominating the skyline and sparkling at the top of every hour.',
+              video: rawVideos.value[4] || ''
+            }
+          ];
+        });
+
+        const fetchData = async () => {
+          try {
+            // Fetch Pexels Video
+            const pxRes = await fetch(`https://api.pexels.com/videos/search?query=Paris+landmarks&per_page=10`, {
+              headers: { Authorization: PEXELS_API_KEY }
+            });
+            const pxData = await pxRes.json();
+            if (pxData.videos) {
+              rawVideos.value = pxData.videos.map(v => {
+                const file = v.video_files.find(f => f.quality === 'hd') || v.video_files[0];
+                return file ? file.link : '';
+              }).filter(link => link !== '');
+            }
+
+            // Fetch Wikipedia Intro
+            const wkRes = await fetch(`proxy-wikipedia.php?lat=${PARIS.lat}&lng=${PARIS.lng}&name=Paris`);
+            const wkData = await wkRes.json();
+            wikiData.value = wkData;
+          } catch (e) {
+             wikiData.value = { title: "Paris", extract: "The capital of France, known for art, gastronomy, and the Eiffel Tower. A global center for culture and romance." };
+             console.error(e);
+          }
+
+          loading.fade = true;
+          setTimeout(() => { loading.initial = false; }, 800);
+
+          // Fetch Places asynchronously in background for the Planner Panel
+          fetchPlaces();
+        };
+
+        const fetchPlaces = async () => {
+          try {
+            const body = { textQuery: 'Paris tourist attractions', maxResultCount: 8 };
+            const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': GOOGLE_API_KEY,
+                'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress'
+              },
+              body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.places) {
+              placesList.value = data.places.map(p => ({
+                id: p.id,
+                name: p.displayName.text,
+                address: p.formattedAddress
+              }));
+            }
+          } catch (e) { console.error('Places fail:', e); }
+          loading.places = false;
+        };
+
+        // Navigation
+        const nextSlide = () => {
+          if (currentIndex.value < immersiveSlides.value.length - 1) currentIndex.value++;
+        };
+        const prevSlide = () => {
+          if (currentIndex.value > 0) currentIndex.value--;
+        };
+
+        // Keyboard Support
+        const handleKeydown = (e) => {
+          if (e.key === 'ArrowRight') nextSlide();
+          if (e.key === 'ArrowLeft') prevSlide();
+        };
+
+        const addToItinerary = (place) => {
+          if (!itinerary.value.find(p => p.id === place.id)) itinerary.value.push(place);
+        };
+
+        onMounted(() => {
+          fetchData();
+          window.addEventListener('keydown', handleKeydown);
+        });
+        
+        onUnmounted(() => {
+          window.removeEventListener('keydown', handleKeydown);
+        });
+
+        return {
+          panelOpen,
+          currentIndex,
+          immersiveSlides,
+          placesList,
+          itinerary,
+          loading,
+          nextSlide,
+          prevSlide,
+          addToItinerary
+        }
+      }
+    }).mount('#app')
+  </script>
+</body>
+</html>
